@@ -1,0 +1,24 @@
+.env*
+**/api-keys.json
+**/jobs/
+**/__pycache__/
+**/*.egg-info/
+*.log
+.venv/
+*.zip
+kit/tasks/
+kit/build/
+tmp/
+vendor/
+
+# Organizer files, local work and private reports
+/kit/*
+!/kit/braindead/
+/reports/
+/outputs/
+/work/
+*.key
+*.pem
+*.pfx
+*.env
+*.pyc
