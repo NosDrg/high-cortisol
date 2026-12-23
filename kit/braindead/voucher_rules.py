@@ -122,8 +122,11 @@ def cash_rows(rows):
     for x,y,key in sorted(rows,key=lambda r:r[1]):
         if not re.fullmatch(r'PC\d+-\d+',key) or abs(x-title[0])>30 or y<=title[1]:continue
         cells=[s for a,b,s in same_line(rows,y) if a<600]
-        date=[s for s in cells if re.fullmatch(r'\d\d/\d\d/\d{4}',s)]
-        require(len(date)==1 and 'cho xu ly' in [plain(s) for s in cells],'Bảng chưa rõ ngày hoặc trạng thái')
+        # Sparse OCR can merge department + date or amount + status into one text run.
+        line=' '.join(cells)
+        date=re.findall(r'(?<!\d)\d\d/\d\d/\d{4}(?!\d)',line)
+        pending=[s for s in cells if re.search(r'\bcho xu ly$',plain(s))]
+        require(len(date)==len(pending)==1,'Bảng chưa rõ ngày hoặc trạng thái')
         require(key not in coords and 17<=y-(table and coords[table[-1][0]][1] or title[1])<=23,'Thiếu dòng hoặc trùng mã')
         coords[key]=(x,y)
         table.append([key,date[0],amount(' '.join(cells))])

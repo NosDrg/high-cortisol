@@ -229,6 +229,7 @@ class Workflow:
         require(not expected or len(seen)==expected,'Số phiếu không khớp tổng dòng trên phần mềm')
         require(end and pages>0,'Chưa đọc đến cuối bảng')
         require(self.scope.keys()==self.book.scope,'Còn phiếu chờ khác khi cuộn')
+        require(payment_rows(self.rows,self.dept)==self.scope,'Chưa về danh sách ban đầu')
         statuses={k:v for k,v in seen.items() if v}
         require({k for k,v in statuses.items() if v in ('cd','cho duyet')}==self.scope.keys(),'Thiếu dòng chờ')
         summary='Đã kiểm tra '+str(number)+' trang danh sách. Nhận dạng '+str(len(seen))+' mã trên '+str(pages)+' khung hình'
@@ -257,6 +258,9 @@ class Workflow:
             require(any(180<y<670 and len(t)>15 for x,y,t in self.rows),'Quy chế chưa tải xong')
             require(not row_targets(self.rows,self.dept),'Quy chế chưa mở')
             self.before.extend([text('Quy chế PDF trên giao diện. Đọc chính xác thứ tự ưu tiên và các mốc.'),policy])
+            if any(625<y<686 and len(t)>10 for x,y,t in self.rows):
+                last=await self.read('key',key='End')
+                self.before.extend([text('Cuối quy chế. Kiểm tra các điều sau và thứ tự ưu tiên nếu có.'),last])
         finally:
             await self.read('key',key='ctrl+1')
             if not row_targets(self.rows,self.dept):await self.read('wait')

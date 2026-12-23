@@ -9,7 +9,8 @@ os.environ['DISPLAY']=':99'
 if action:
     if remote:invoke(action)
     else:x11(action)
-    time.sleep(.50 if remote else .46)
+    selecting=not remote and action['type']=='click' and action['x']<split
+    time.sleep(1.4 if selecting else .65)
 elif pause:time.sleep(.8)
 im=invoke(None) if remote else desktop(['import','-window','root','png:-'])
 Path(path).write_bytes(im)
