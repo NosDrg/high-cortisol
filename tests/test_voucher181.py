@@ -27,6 +27,19 @@ PAY=[(59,250,'Số CT'),(1032,250,'Mã LD'),(56,281,'PC-12'),(161,281,'Phòng M�
 
 
 class Screens(unittest.TestCase):
+    def test_focused_and_plain_menu_text(self):
+        from braindead.voucher_rules import glyph_mask,recognize_choice
+        ink=bytes((0,0,0))
+        white=bytes((255,255,255))
+        blue=bytes((74,105,132))
+        a=glyph_mask((ink*10+white*10)*10,20,10,selected=False)
+        b=glyph_mask((ink*20)*5+(white*20)*5,20,10,selected=False)
+        selected=glyph_mask((white*10+blue*10)*10,20,10,selected=True)
+        self.assertEqual(recognize_choice({'A':a,'B':b},selected),'A')
+        self.assertIsNone(recognize_choice({'A':a,'B':a},selected))
+        self.assertIsNone(recognize_choice({'A':a,'B':b},set()))
+        self.assertRaises(ValueError,glyph_mask,b'bad',20,10,selected=True)
+
     def test_pending_department_only(self):
         self.assertEqual(payment_rows(PAY,'Phòng Mẫu'),{'PC-12':15000,'PC-15':35000})
         self.assertRaises(ValueError,payment_rows,PAY+[(58,405,'PC-15')],'Phòng Mẫu')
@@ -180,6 +193,15 @@ class Review(unittest.IsolatedAsyncioTestCase):
         await self.submit({'PC-15':'THIEU_KY'})
         self.assertFalse(self.g.pending)
         self.d.write_json.assert_not_awaited()
+
+    async def test_hidden_menu_cannot_click_through(self):
+        self.w.combo=(1102,145)
+        self.w.options={'R1':(1035,203),'R2':(1055,186)}
+        self.w.env.screen_rows=[(1021,174,'Từ chối'),(1035,145,'R1')]
+        self.assertRaises(ValueError,self.w.menu_option,'R1')
+        self.w.options={'DA_HUY':(1035,203),'THIEU_CHUNG_TU':(1055,186)}
+        self.w.env.screen_rows=[(1035,185,'DA_HUY'),(1042,203,'THIEU_CHUNG_TU')]
+        self.assertRaises(ValueError,self.w.menu_option,'DA_HUY')
 
     async def test_reject_partial_readback(self):
         await self.submit()

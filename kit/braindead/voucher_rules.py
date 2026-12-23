@@ -88,6 +88,28 @@ def short_status(value):
     return found[1] if found else ''
 
 
+def glyph_mask(rgb,width,height,*,selected):
+    """Read only text pixels. In the focused X11 field the glyphs are white on blue."""
+    require(len(rgb)==3*width*height,'Ảnh ô chọn bị thiếu')
+    points=set()
+    for y in range(height):
+        for x in range(width):
+            idx=(width*y+x)*3
+            r,g,b=rgb[idx:idx+3]
+            if (r>152 and r!=217 and b>173) if selected else (r<111 and g<111 and b<111):
+                points.add((x,y))
+    if len(points)<55:return set()
+    xmin=min(x for x,y in points)
+    ymin=min(y for x,y in points)
+    return {(x-xmin,y-ymin) for x,y in points}
+
+
+def recognize_choice(samples,actual):
+    if not actual or len(samples)<2 or any(not s for s in samples.values()):return None
+    scores=sorted(((len(a&actual)/len(a|actual),key) for key,a in samples.items()),reverse=True)
+    return scores[0][1] if scores[0][0]>=.73 and scores[0][0]-scores[1][0]>=.23 else None
+
+
 def observed_payments(rows,dept):
     """Map each visible code to its status if it belongs to this department."""
     found={}
@@ -101,6 +123,18 @@ def observed_payments(rows,dept):
             if statuses:status=statuses.pop()
         found[key]=status
     return found
+
+
+def visible_conflicts(rows,decisions):
+    """Never accept a planned action when a fresh table still contradicts it."""
+    conflict=set()
+    for x,y,key in rows:
+        if not (x<170 and 92<y<685 and key in decisions):continue
+        cells=[plain(s).strip(" |'") for a,b,s in same_line(rows,y) if a>550]
+        for value in cells:
+            code=short_status(value) or {'da duyet':'dd','cho duyet':'cd','tu choi':'tc'}.get(value)
+            if code and code!=('dd' if decisions[key]=='APPROVE' else 'tc'):conflict.add(key)
+    return sorted(conflict)
 
 
 def payment_rows(rows,dept):

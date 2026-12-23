@@ -6,7 +6,7 @@ Mã nguồn của đội nằm trong `kit/braindead/`. Kho riêng tư này chỉ
 
 Giải nén bộ kit public chính thức vào thư mục tạm, rồi chép nội dung bên trong thư mục `kit/` của BTC vào `kit/` tại đây. Giữ nguyên `kit/braindead/`. Xác nhận có `kit/CHECKSUMS.json`, `kit/tasks/` và `kit/track2/`. Cài các phụ thuộc theo README của kit, dùng Python 3.11 trở lên và Docker. Để chạy kiểm thử cục bộ, cài thêm Pillow và openpyxl. Chạy các lệnh bên dưới tại gốc repo. Luôn giữ tệp khóa bên ngoài repo.
 
-## Bản thử 1.8.3
+## Bản thử 1.8.4
 
 Mẫu kiểm thử `sample15.txt` gồm đúng 15 bài D1–D6, trong đó có 4 bài duyệt phiếu. Mã bài chỉ dùng trong danh sách chạy thử. Agent nhận diện giao diện, đọc bảng, kiểm tra quy chế và đối chiếu quyết định trước khi ghi. Khi gặp lỗi ở khâu chuẩn bị, agent có thể chuyển sang chế độ thao tác chung. Sau khi gửi một quyết định, thiếu xác nhận sẽ chặn gửi lại.
 

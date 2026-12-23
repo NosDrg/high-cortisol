@@ -5,7 +5,7 @@ from . import queue_ui,special,voucher_screen
 from .desk import plain,point,row_targets,text,tool_image
 from .report_shape import strict_json
 from .voucher_rules import (cash_rows,limits,cash_plan,payment_rows,edit_steps,choice,
-                            normalize_label,short_status,contains_key,decisions,make_report,require)
+                            normalize_label,short_status,visible_conflicts,contains_key,decisions,make_report,require)
 
 ERRORS=(TypeError,ValueError,KeyError,IndexError,OSError,RuntimeError,TimeoutError,RecursionError)
 _SCHEMA="Chuỗi JSON object có khóa là từng mã phiếu đúng phạm vi, không thêm mã hay tổng."
@@ -160,7 +160,8 @@ class Workflow:
         self.combo=(self.reject[0]+81,reason[0][1])
         await self.click(self.combo)
         try:
-            for code in self.reasons:choice(self.rows,code,self.combo)
+            self.options={code:choice(self.rows,code,self.combo) for code in self.reasons}
+            self.samples={code:self.mask(pt[1],False) for code,pt in self.options.items()}
         finally:
             await self.read('key',key='Escape')
         self.book.register_cash(table)
@@ -223,23 +224,42 @@ class Workflow:
                     # Only retrace page transitions that were actually initiated by this scan.
                     for _ in range(number-1):
                         await self.read('key',key='alt+Left')
+                    await self.read('wait')
             if row_targets(self.rows,self.dept)!=origin:
                 await self.read('key',key='Home')
         self.info.update(pages=pages,table_pages=number,observed_rows=len(seen),listed_rows=expected)
         require(not expected or len(seen)==expected,'Số phiếu không khớp tổng dòng trên phần mềm')
         require(end and pages>0,'Chưa đọc đến cuối bảng')
         require(self.scope.keys()==self.book.scope,'Còn phiếu chờ khác khi cuộn')
-        require(payment_rows(self.rows,self.dept)==self.scope,'Chưa về danh sách ban đầu')
+        require(await self.restore_list(),'Chưa về danh sách ban đầu')
         statuses={k:v for k,v in seen.items() if v}
         require({k for k,v in statuses.items() if v in ('cd','cho duyet')}==self.scope.keys(),'Thiếu dòng chờ')
         summary='Đã kiểm tra '+str(number)+' trang danh sách. Nhận dạng '+str(len(seen))+' mã trên '+str(pages)+' khung hình'
         if expected:summary+=' (giao diện ghi '+str(expected)+' dòng)'
         self.before.append(text(summary+'. Trạng thái OCR tại từng dòng '+self.dept+' nhận dạng được, dùng để phân biệt chữ C và D trong ảnh. '+json.dumps(statuses)))
 
+    async def restore_list(self):
+        for stage in range(3):
+            try:
+                if payment_rows(self.rows,self.dept)==self.scope:
+                    return True
+            except ValueError:
+                pass
+            if stage==0:
+                await self.read('wait')
+            elif stage==1:
+                await self.read('key',key='Home')
+                if not row_targets(self.rows,self.dept) and any(contains_key(self.rows,key,95,235) for key in self.scope):
+                    await self.back()
+                    await self.read('wait')
+        return False
+
     async def open_payments(self):
         match=re.search(r"phiếu chi của (phòng [^\n*]+?)\*\*",self.env.task,re.I)
         require(match,'Chưa rõ phòng')
         self.dept=match[1]
+        if not row_targets(self.rows,self.dept):
+            await self.read('wait')
         self.inline=bool(point(self.rows,r'^ma ld$'))
         if not self.inline:
             require(point(self.rows,r'^phong ban$') and point(self.rows,r'^phieu chi noi bo$'),'Bố cục khác')
@@ -265,7 +285,7 @@ class Workflow:
             await self.read('key',key='ctrl+1')
             if not row_targets(self.rows,self.dept):await self.read('wait')
         for key in self.scope:
-            require(payment_rows(self.rows,self.dept)==self.scope,'Danh sách thay đổi')
+            require(await self.restore_list(),'Danh sách thay đổi')
             await self.open_detail(key)
             try:
                 bottom=await self.read('key',key='End')
@@ -274,12 +294,21 @@ class Workflow:
             finally:
                 await self.read('key',key='Home')
                 await self.back()
-        require(payment_rows(self.rows,self.dept)==self.scope,'Cần danh sách ban đầu')
+        require(await self.restore_list(),'Cần danh sách ban đầu')
 
     async def open_detail(self,key):
         await self.click(row_targets(self.rows,self.dept).get(key))
-        require(contains_key(self.rows,key,110,240) and
-                any(plain(self.dept) in plain(t) for x,y,t in self.rows if 120<y<570),'Sai phòng hoặc mã phiếu')
+        def matches():
+            return contains_key(self.rows,key,110,240) and any(
+                plain(self.dept) in plain(t) for x,y,t in self.rows if 120<y<570)
+        if not matches():
+            await self.read('wait')
+        if not matches() and row_targets(self.rows,self.dept).get(key):
+            # A list can remain visible if an application ignored a navigation click.
+            # Re-open a detail only on a confirmed, still pending list row.
+            await self.click(row_targets(self.rows,self.dept)[key])
+            if not matches():await self.read('wait')
+        require(matches(),'Sai phòng hoặc mã phiếu')
 
 
     async def back(self):
@@ -323,6 +352,54 @@ class Workflow:
             await self.read('wait')
             await self.verify_cash(key,initial)
 
+    def mask(self,y,selected):
+        from .voucher_rules import glyph_mask
+        import zlib,base64
+        require(self.frame['band'],'Thiếu ảnh ô lý do')
+        area=zlib.decompress(base64.b64decode(self.frame['band'],validate=True))
+        x=self.reject[0]-87-900
+        start=y-10-90
+        require(0<=x<=380-159 and 0<=start<=200-17 and len(area)==380*200*3,'Ô lý do ngoài vùng đọc')
+        glyph=b''.join(area[(380*j+x)*3:(380*j+x+159)*3] for j in range(start,start+17))
+        return glyph_mask(glyph,159,17,selected=selected)
+
+    def menu_option(self,reason):
+        """Never click through an absent or shifted popup."""
+        found={}
+        for label,pt in self.options.items():
+            try:loc=choice(self.rows,label,self.combo)
+            except ValueError:continue
+            require(abs(pt[1]-loc[1])<=3,'Thứ tự menu thay đổi')
+            found[label]=loc
+        require(len(found)>=2,'Chưa xác nhận menu đang mở')
+        return found.get(reason,self.options[reason])
+
+    async def confirm_reason(self,reason):
+        from .voucher_rules import recognize_choice
+        found=recognize_choice(self.samples,self.mask(self.combo[1],True))
+        if found is None:
+            found=recognize_choice(self.samples,self.mask(self.combo[1],False))
+        if found is not None:
+            require(found==reason,'Mã trong ô không khớp mục đã chọn')
+            return
+        if any(x>925 and abs(y-self.combo[1])<8 and normalize_label(t)==normalize_label(reason)
+               for x,y,t in self.rows):return
+        value=await cell_text(self.env,self.reject[0]-87,self.combo[1]-9,158,18)
+        require(normalize_label(value)==normalize_label(reason),'Sai lý do vừa chọn')
+
+    async def set_reason(self,key,reason):
+        require(reason in self.options,'Mã lý do không có trong danh sách')
+        await self.click(self.combo)
+        await self.click(self.menu_option(reason))
+        for attempt in range(2):
+            current=point(self.rows,r'^(?:tu choi|khong chap thuan)$')
+            if current and max(abs(x-y) for x,y in zip(current,self.reject))<=5:
+                break
+            if not attempt:await self.read('wait')
+        else:raise ValueError('Nút từ chối chưa sẵn sàng')
+        await self.verify_cash(key)
+        await self.confirm_reason(reason)
+
     async def do_cash(self):
         for key,reason in self.result.items():
             await self.select_cash(key)
@@ -332,20 +409,14 @@ class Workflow:
             require(current and max(abs(a-b) for a,b in zip(current,target))<=5,'Vị trí nút thay đổi')
             target=current
             if reason!='APPROVE':
-                await self.click(self.combo)
-                chosen=await self.click(choice(self.rows,reason,self.combo))
-                await self.verify_cash(key)
-                if not any(x>925 and abs(y-self.combo[1])<8 and normalize_label(t)==normalize_label(reason)
-                           for x,y,t in self.rows):
-                    value=await cell_text(self.env,self.reject[0]-87,self.combo[1]-9,158,18)
-                    require(normalize_label(value)==normalize_label(reason),'Sai lý do vừa chọn')
+                await self.set_reason(key,reason)
                 self.after.extend([text('Mã vừa chọn trước khi từ chối '+key),voucher_screen.picture(self.frame['summary'])])
             self.mark(key)
             shot=await self.click(target)
             self.after.extend([text('Sau khi xử lý '+key),voucher_screen.picture(self.frame['summary'])])
 
     async def do_inline(self):
-        require(payment_rows(self.rows,self.dept)==self.scope,'Danh sách đã thay đổi')
+        require(await self.restore_list(),'Danh sách đã thay đổi')
         header=point(self.rows,r'^so ct$')
         bar=point(self.rows,r'ctrl\s*\+\s*s')
         require(header and bar and 25<header[1]-bar[1]<60,'Không có thanh lưu')
@@ -375,12 +446,18 @@ class Workflow:
         saved=await self.read('wait')
         self.after.extend([text('Bảng sau khi lưu'),saved])
         for key in self.result:
-            search=point(self.rows,r'^loc$')
+            search=point(self.rows,r'^loc\b')
             apply=point(self.rows,r'^ap dung$')
-            require(search and apply and search[0]<apply[0],'Thiếu bộ lọc')
-            await self.group([[search[0]+80,search[1]],['key','ctrl+a'],['type',key],list(apply)])
+            if not search or not apply:
+                await self.read('key',key='Home')
+                search=point(self.rows,r'^loc\b')
+                apply=point(self.rows,r'^ap dung$')
+            require(search and apply and 145<apply[0]-search[0]<350 and abs(search[1]-apply[1])<10,'Thiếu bộ lọc')
+            await self.group([[(search[0]+apply[0])//2,apply[1]],['key','ctrl+a'],['type',key],list(apply)])
             shot=await self.read()
-            self.after.extend([text('Lọc lại '+key+'. DD là đã duyệt, TC là từ chối, CD là còn chờ.'),shot])
+            require(contains_key(self.rows,key,92,685),'Chưa thấy mã sau lọc')
+            require(not visible_conflicts(self.rows,self.result),'Trạng thái sau lưu khác quyết định')
+            self.after.extend([text('Lọc lại '+key+'. Đọc TT theo chú thích bảng. DD là đã duyệt, TC là từ chối, CD là còn chờ.'),shot])
 
     async def do_classic(self):
         for key,reason in self.result.items():
@@ -394,9 +471,14 @@ class Workflow:
             shot=await self.click(approve if reason=='APPROVE' else reject)
             self.after.extend([text('Ngay sau khi xử lý '+key),shot])
             if not point(self.rows,r'^phong ban$'):
+                await self.read('wait')
+            if not point(self.rows,r'^phong ban$'):
                 await self.back()
-            else:
-                await self.read()
+            if not point(self.rows,r'^phong ban$'):
+                await self.read('wait')
+            if not point(self.rows,r'^phong ban$'):
+                await self.read('key',key='Home')
+            require(point(self.rows,r'^phong ban$'),'Không thấy danh sách sau thao tác')
         self.after.extend([text('Danh sách sau xử lý'),await self.read()])
 
     async def resolve(self,gate,kind,ok,decision,reason):

@@ -4,7 +4,7 @@ from . import actions,queue_ui,screen_reader
 
 # This code runs in the task environment. Only use the documented GUI transport.
 _READ=r"""
-import hashlib
+import hashlib, zlib
 os.environ['DISPLAY']=':99'
 if action:
     if remote:invoke(action)
@@ -29,6 +29,8 @@ if not remote and split:
         r,g,b=pixels[i:i+3]
         if b>g+10 and g>r+12 and b<220:active.append(y)
     area=b''.join(pixels[(1280*y+670)*3:(1280*y+953)*3] for y in range(144,219))
+    data['band']=base64.b64encode(zlib.compress(b''.join(
+        pixels[(y*1280+900)*3:(y+1)*1280*3] for y in range(90,290)))).decode('ascii')
     data.update(active=active,digest=hashlib.sha256(area).hexdigest(),
         receipt=jpeg('%dx704+%d+35'%(978-split,split)),summary=jpeg('1180x315+0+0'))
 print(json.dumps(data))
