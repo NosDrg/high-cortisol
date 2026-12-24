@@ -1,4 +1,4 @@
-# Cài đặt và kiểm thử BrainDead v1.9.0
+# Cài đặt và kiểm thử high-cortisol v1.9.0
 
 [Quay lại README](../README.md) · [Phạm vi kiểm chứng](kiem-chung-1.9.0.md)
 

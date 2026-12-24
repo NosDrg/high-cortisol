@@ -1,4 +1,4 @@
-# Kiểm chứng BrainDead v1.9.0
+# Kiểm chứng high-cortisol v1.9.0
 
 Ngày 24/12/2026 · Kiểm thử ngoại tuyến của đội
 

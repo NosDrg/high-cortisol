@@ -1,4 +1,4 @@
-# BrainDead · Agent xử lý nghiệp vụ trên máy tính
+# high-cortisol · Agent xử lý nghiệp vụ trên máy tính
 
 **Bản thử nghiệm 1.8.0 · VNPT AI Hackathon 2026 – Track 2**
 

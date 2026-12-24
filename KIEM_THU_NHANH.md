@@ -1,4 +1,4 @@
-# Kiểm thử nhanh BrainDead
+# Kiểm thử nhanh high-cortisol
 
 Chạy PowerShell từ thư mục có `test-nhanh-vnpt.ps1`. Script chỉ chạy ngoại tuyến, không đọc khóa đội, không gọi gateway, không mở Docker và không nộp bài. Tất cả tham số đường dẫn tương đối được tính từ thư mục dự án.
 
