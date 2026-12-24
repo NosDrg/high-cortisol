@@ -19,6 +19,21 @@
 
 ## Quy trình
 
+```mermaid
+flowchart TD
+    scope["Đọc đề và xác định phạm vi"] --> plan["Lập kế hoạch và đối chiếu<br/>với dữ liệu gốc"]
+    plan -->|Đủ căn cứ| act["Thao tác trên ứng dụng<br/>hoặc tạo tệp"]
+    plan -->|Thiếu căn cứ| evidence["Bổ sung bằng chứng"]
+    evidence --> plan
+    act --> check{"Kết quả đọc lại<br/>khớp với đề?"}
+    check -->|Đúng và đủ| done(["Hoàn thành"])
+    check -->|Còn mục chưa xử lý| plan
+    check -->|Chưa xác nhận được| hold["Chặn gửi lại giao dịch"]
+
+    style done fill:#dcfce7,stroke:#15803d,color:#14532d
+    style hold fill:#fef3c7,stroke:#b45309,color:#78350f
+```
+
 1. [Lập kế hoạch](kit/braindead/engine.py) theo yêu cầu và xác định từng đối tượng cần xử lý.
 2. [Đối chiếu phương án](kit/braindead/safety.py) với chứng từ gốc trước khi thao tác.
 3. [Theo dõi giao dịch](kit/braindead/lifecycle.py) và đọc lại trạng thái sau khi lưu. Khi chưa rõ kết quả, agent chặn gửi lại để tránh trùng.
