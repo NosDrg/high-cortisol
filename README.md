@@ -1,6 +1,6 @@
 # high-cortisol · VNPT AI Hackathon 2026 · Track 2
 
-[Bản thử nghiệm v1.9.0](https://github.com/nguyenhungson/high-cortisol/releases/tag/v1.9.0) · [Quy trình chung](#quy-trình) · [Hạn chế chung](#hạn-chế-chung) · [Hạn chế D1–D6](#hạn-chế-theo-nhóm) · [Cài đặt](docs/huong-dan.md) · [Báo cáo kiểm thử](docs/kiem-chung-1.9.0.md)
+[Bản thử nghiệm v1.9.0](https://github.com/nguyenhungson/high-cortisol/releases/tag/v1.9.0) · [Quy trình chung](#quy-trình) · [Điểm yếu hiện tại](#hạn-chế-chung) · [Hạn chế D1–D6](#hạn-chế-theo-nhóm) · [Cài đặt](docs/huong-dan.md) · [Báo cáo kiểm thử](docs/kiem-chung-1.9.0.md)
 
 **high-cortisol** là bộ điều khiển (harness) giúp mô hình VNPT AI đọc chứng từ, thao tác trên web hoặc máy tính ảo và kiểm tra kết quả đã lưu.
 
@@ -40,23 +40,32 @@ Trong 7 phiếu chờ của [bài thử trên Docker](docs/kiem-chung-1.9.0.md#p
 
 ## Hạn chế chung
 
-- **Thời gian và số bước.** Giới hạn mặc định là [24 bước mô hình và 575 giây mỗi bài](kit/braindead/engine.py#L112-L125). Bài có nhiều trang hoặc nhiều lần xác minh có thể hết thời gian trước khi agent lưu đủ kết quả.
-- **Đọc và hiểu dữ liệu.** Mô hình có thể đọc nhầm số, bỏ sót ngoại lệ hoặc chọn sai dòng khi ảnh mờ hay giao diện đổi bố cục. Hai lần đọc cùng một ảnh mờ vẫn có thể cho ra cùng một kết quả sai.
-- **Khôi phục sau gián đoạn.** Khi ứng dụng mất phản hồi sau khi gửi, agent [chặn gửi lại](kit/braindead/lifecycle.py#L262-L266) để tránh trùng. Một số giao dịch có thể đã lưu dù báo cáo chưa hoàn tất.
-- **Mức độ kiểm chứng.** Trong [9 tình huống ngoại tuyến](docs/kiem-chung-1.9.0.md#phạm-vi), đội mô phỏng việc đọc ảnh, một số tọa độ và quyết định kiểm duyệt. Kết quả này chưa xác định độ chính xác trên đề private, điểm chính thức hay chi phí token khi chạy qua API VNPT.
+**Ở v1.9.0, trạng thái `finished` chưa đủ để kết luận bài làm đúng.** Agent có thể báo xong khi còn thiếu đối tượng hoặc sai giá trị. Ngược lại, giao dịch có thể đã lưu nhưng agent hết bước trước khi ghi báo cáo.
+
+Trong mô phỏng D2 và D4, agent chấp nhận **16/16 tệp cố ý sai nội dung** với hai bộ đếm `checked_fields` và `semantic_checks` đều bằng 0. [Bộ kiểm tra đầu ra](kit/braindead/actions.py#L95-L124) chặn cả 15 ca thiếu tệp, tệp rỗng hoặc CSV có số cột không đều. Phép thử này đo khả năng phát hiện lỗi, không cho biết tỷ lệ làm sai trên đề thi.
+
+| Khâu xử lý | Điểm yếu hiện tại |
+|---|---|
+| Nhận diện đề | [Bộ đọc tên phòng ban](kit/braindead/report_shape.py#L6-L14) phụ thuộc dấu in đậm Markdown. Bỏ `**` khiến bộ đọc mất tên phòng ở 3 đề đối chiếu ba bên và 4 đề công tác phí. |
+| Đọc dữ liệu và giao diện | Một số nhánh giới hạn số tệp, số dòng hoặc [dựa vào tọa độ và màu pixel](kit/braindead/visible_flow.py#L7-L33). Đổi bố cục có thể khiến agent bỏ qua nhánh chuyên biệt. |
+| Xác định phạm vi | Nếu mô hình bỏ sót cùng một hồ sơ khi đếm và khi lập danh sách, [hai kết quả vẫn tự khớp](kit/braindead/visible_flow.py#L109-L122). |
+| Tính và kiểm tra giá trị | [Kiểm tra cấu trúc](kit/braindead/delivery.py#L214-L229) có thể bỏ qua ô chưa tính, trường bắt buộc bị thiếu hoặc số tiền sai. |
+| Kiểm duyệt | [Hai lượt đọc](kit/braindead/reviewed.py#L93-L116) có thể lặp lại cùng lỗi nhận dạng. Khi xác minh, mô hình thấy trước phương án dự kiến nên dễ thiên về phương án đó. |
+| Xác nhận giao dịch | [Bước kiểm tra sơ bộ](kit/braindead/completion.py#L76-L90) vẫn cho qua khi hai phiếu bị gán chéo mã lý do từ chối. |
+| Phục hồi và kết thúc | [Một số nhánh có thể dừng](kit/braindead/reviewed.py#L146-L162) sau lần gọi mô hình đầu tiên dù chưa ghi dữ liệu. Với [24 bước và 575 giây mỗi bài](kit/braindead/engine.py#L112-L125), một lần thử lại cũng có thể làm thiếu lượt ghi báo cáo. |
 
 ### Hạn chế theo nhóm
 
-Các ngưỡng dưới đây áp dụng cho từng nhánh xử lý của v1.9.0. Chọn mã nhóm để xem điều kiện cụ thể và mã nguồn liên quan.
+Các phép thử dùng mô hình, giao diện hoặc dữ liệu giả lập. Lỗi lọt qua một hàm vẫn có thể bị chặn ở bước kiểm duyệt tiếp theo.
 
-| Nhóm | Hạn chế cần lưu ý |
-|---|---|
-| [D1](docs/workflows/d1.md#hạn-chế) | Bộ đọc bảng giá đã chốt nhận tối đa 20 dòng hàng. Cập nhật theo lô có thể dừng giữa chừng. |
-| [D2](docs/workflows/d2.md#hạn-chế) | Tệp XLSX có thể đúng cấu trúc nhưng sai giá trị ô. Công cụ duyệt phép trên X11 nhận tối đa 18 quyết định. |
-| [D3](docs/workflows/d3.md#hạn-chế) | Bộ đọc nhật ký giới hạn tổng dữ liệu sau giải nén ở 1.000.000 byte. |
-| [D4](docs/workflows/d4.md#hạn-chế) | Nhánh tổng hợp theo cửa hàng nhận tối đa 16 ảnh. Tám bài chỉ chấm dữ liệu lưu trên biểu mẫu. |
-| [D5](docs/workflows/d5.md#hạn-chế) | Hộp thư đi trong ứng dụng thử nghiệm không hiển thị lại toàn văn thư đã gửi. |
-| [D6](docs/workflows/d6.md#hạn-chế) | Nhánh công nợ trên giao diện nhận tối đa 6 đơn chờ và cần xác định được thứ tự đơn. |
+| Nhóm | Đã tái hiện ngoại tuyến | Giới hạn của nhánh xử lý |
+|---|---|---|
+| [D1 · Giá và kho](docs/workflows/d1.md#hạn-chế) | Ở cả hai đề thử, thêm một khoảng trắng trong câu dẫn khiến [bộ đọc bảng giá](kit/braindead/approved_prices.py#L7-L26) bỏ sót cả 4 mã hàng. | Tối đa 20 dòng giá hoặc 20 chứng từ nhập kho ở các nhánh tương ứng. |
+| [D2 · Bảng tính](docs/workflows/d2.md#hạn-chế) | Agent báo xong cả 10 bài dù chỉ chép nguyên tệp đầu vào. Riêng hai bài cộng theo tháng còn trống tổng cộng 52 ô cần tính. | [Bộ kiểm XLSX](kit/braindead/actions.py#L118-L124) chưa tính lại công thức. Công cụ duyệt phép trên X11 nhận tối đa 18 quyết định. |
+| [D3 · Sao lưu và nhật ký](docs/workflows/d3.md#hạn-chế) | Trên cùng cây sao lưu phân nhánh, [một thuật toán](kit/braindead/evidence_files.py#L91-L93) chọn gói ngày 04/01, [thuật toán còn lại](kit/braindead/records.py#L89-L95) chọn gói ngày 03/01. | Nhánh khôi phục có bước kiểm duyệt nhận tối đa 14 mục tài liệu. Nhánh nhật ký đọc tối đa 1.000.000 byte sau giải nén. |
+| [D4 · Tài liệu và biểu mẫu](docs/workflows/d4.md#hạn-chế) | Agent báo xong cả 6 bài dù 3 CSV phiếu thu ghi tiền âm, 2 công văn thiếu trường và 1 CSV chứa dữ liệu ngoài nguồn. | Nhánh tổng hợp theo cửa hàng nhận tối đa 16 ảnh. [Đối chiếu nhập kho](kit/braindead/visible_flow.py#L35-L48) yêu cầu đúng một mặt hàng nhận thiếu. |
+| [D5 · Hồ sơ và thư](docs/workflows/d5.md#hạn-chế) | Bước kiểm phạm vi chấp nhận 2 trong 3 hồ sơ khi mô hình cũng khai tổng là 2. [Hàm kiểm thư trên web](kit/braindead/mailroom.py#L195-L199) vẫn chấp nhận thư sai nội dung nếu đúng mã tham chiếu và người nhận. | Nhánh hồ sơ trên GUI nhận tối đa 6 yêu cầu và 7 thư. Hộp thư đi trên giao diện thử nghiệm không hiện lại toàn văn. |
+| [D6 · Hoàn tiền và công nợ](docs/workflows/d6.md#hạn-chế) | [Hàm tạo báo cáo](kit/braindead/shop.py#L170-L180) trả `DONE` khi kế hoạch chỉ hoàn 1 trong 2 sản phẩm và bỏ trống lý do. Trong thử nghiệm 5 khách và 5 đơn, sau một lần chờ quá hạn, agent xác nhận đủ 5 giao dịch nhưng hết lượt ghi JSON. | [Nhánh công nợ](kit/braindead/visible_flow.py#L226-L275) nhận tối đa 6 đơn. Nếu 6 đơn thuộc 5 khách, nhánh này cần ít nhất 26 lượt, vượt mức mặc định 24. |
 
 ## Chạy thử
 
