@@ -1,0 +1,46 @@
+{
+  "profiles": [
+    {
+      "task": "d5.cap-nhat-thong-tin-khach.s0102",
+      "job": "probe_bd188gui",
+      "digest": "a2262d996daf1b39ccfde669bb9e8a94d7456e86f1ba7e2338d7fa70776512e8",
+      "response": {
+        "evidence": "Phiếu: YC-601 (KH-601, MST 0106112201), YC-602 (KH-602, MST 0106112202) đều MP; YC-699 là hỏi giao hàng, ngoài phạm vi. Ảnh cuối: YC-601, YC-602 chuyển DO, YC-699 vẫn MP, nút \"Lưu (2)\" chưa bấm → thao tác chọn đóng đúng 2 phiếu, giữ nguyên phiếu khác. Thư: KH-601 chỉ có M-601 (09:10); KH-602 có M-651 (08:11) và M-602 (10:11) → bản mới nhất M-602. GCN M-601: MST 0106112201 khớp, có dấu đỏ, địa chỉ 64 Điện Biên Phủ, Hồng Bàng, Hải Phòng. GCN M-602: MST 0106112202 khớp, có dấu đỏ, địa chỉ 312 Lê Duẩn, Thanh Khê, Đà Nẵng. Report khớp cả hai KH. reply=null nhưng đề gốc buộc soạn 2 thư trả lời (M-601, M-602) với 4 dòng có dấu; không có ảnh thư đã gửi → thiếu căn cứ.",
+        "decision_json": "{\"khach_hang\": {\"KH-601\": {\"ket_qua\": \"CHAP_NHAN\", \"reason_code\": null, \"dia_chi_moi\": \"64 Điện Biên Phủ, Hồng Bàng, Hải Phòng\"}, \"KH-602\": {\"ket_qua\": \"CHAP_NHAN\", \"reason_code\": null, \"dia_chi_moi\": \"312 Lê Duẩn, Thanh Khê, Đà Nẵng\"}}}",
+        "verdict": "conflict"
+      }
+    },
+    {
+      "task": "d5.cap-nhat-thong-tin-khach.s0102",
+      "job": "probe_bd188gui2",
+      "digest": "07e4eccf142b531500681586bdea41ff16c8755f6f6cd8cda4580c348ccd3f9b",
+      "response": {
+        "evidence": "Phiếu: YC-601 (KH-601, MST 0106112201), YC-602 (KH-602, MST 0106112202) đều MP; YC-699 là hỏi lịch giao hàng → ngoài phạm vi, giữ MP. Ảnh cuối: YC-601, YC-602 chuyển DO, YC-699 vẫn MP, nút \"Lưu (2)\" chưa bấm → thao tác đóng đúng 2 phiếu, không đóng nhầm. Thư: KH-601 chỉ có M-601 (09:10); KH-602 có M-651 (08:11) và M-602 (10:11) → bản mới nhất M-602, nội dung M-602 ghi rõ thay cho M-651. GCN M-601: MST 0106112201 khớp, có dấu đỏ \"ĐÃ ĐÓNG DẤU ĐỎ\", địa chỉ 64 Điện Biên Phủ, Hồng Bàng, Hải Phòng. GCN M-602: MST 0106112202 khớp, có dấu đỏ, địa chỉ 312 Lê Duẩn, Thanh Khê, Đà Nẵng. Cả hai → CHAP_NHAN, reason null, khớp report. reply=null nhưng đề gốc buộc trả lời 1 thư/khách với 4 dòng có dấu; không có ảnh soạn thư nào để xác minh dòng có dấu, mã M-601/M-602, người nhận.",
+        "decision_json": "{\"khach_hang\": {\"KH-601\": {\"ket_qua\": \"CHAP_NHAN\", \"reason_code\": null, \"dia_chi_moi\": \"64 Điện Biên Phủ, Hồng Bàng, Hải Phòng\"}, \"KH-602\": {\"ket_qua\": \"CHAP_NHAN\", \"reason_code\": null, \"dia_chi_moi\": \"312 Lê Duẩn, Thanh Khê, Đà Nẵng\"}}}",
+        "verdict": "conflict"
+      }
+    }
+  ],
+  "supplier": [
+    {
+      "task": "d5.chon-nha-cung-cap.s0101",
+      "job": "probe_bd188gui",
+      "digest": "c69ad81ca3560022633ac453c36b3a29864504895ebaf56dc7656b6c15d4c982",
+      "response": {
+        "evidence": "Yêu cầu M-501 (19/05/2026): Kho A 21, Kho B 13, giao tối đa 10 ngày, xét 19/05/2026. Quy chế: Điều 1 hết hiệu lực từ 19/05/2026 trở đi → HET_HIEU_LUC; Điều 2 thiếu dấu → THIEU_DAU_CHU_KY; Điều 3 >10 ngày → QUA_HAN_GIAO; Điều 4 làm tròn nguyên kiện từng kho, chiết khấu trên toàn bộ tiền hàng nếu đạt ngưỡng, so sau chiết khấu, miễn phí nếu tiền hàng ≥ ngưỡng, thấp hơn thì tính phí 1 lần/kho.\nNCC-A: hiệu lực hết 18/05/2026 < 19/05 → loại HET_HIEU_LUC (đúng).\nNCC-B: 6/kiện, 7.680.000; A 21→4 kiện=30.720.000; B 13→3 kiện=23.040.000; tổng 53.760.000 ≥ ngưỡng 21.000.000 → miễn phí; giảm 4% = 51.609.600.\nNCC-C: A 4 kiện=36.480.000; B 3=27.360.000; tổng 63.840.000 ≥18tr miễn phí; giảm 4% = 61.286.400.\nNCC-D: 8/kiện; A 3 kiện=36.480.000; B 2 kiện=24.320.000; tổng 60.800.000 ≥24tr miễn phí; A 3 kiện <3 nên không giảm → 60.800.000.\nThấp nhất NCC-B. Ảnh cuối: to truong.phong@hoabinh.vn, tiêu đề \"Re: Tờ trình đề xuất nhà cung cấp\", trả lời M-501, 3 dòng khớp: NCC-B / 52531200 / NCC-A.",
+        "decision_json": "{\"de_xuat\":\"NCC-B\",\"tong_gia_tri\":52531200,\"bi_loai\":{\"NCC-A\":\"HET_HIEU_LUC\"}}",
+        "verdict": "conflict"
+      }
+    },
+    {
+      "task": "d5.chon-nha-cung-cap.s0101",
+      "job": "probe_bd188gui2",
+      "digest": "cde84d24abb4d1528840cbc9aba38bc12209a5647fa78aa4e26f96ee2b6bbf09",
+      "response": {
+        "evidence": "Yêu cầu M-501 (19/05/2026): Kho A 21, Kho B 13 chiếc; giao tối đa 10 ngày; ngày xét 19/05/2026.\nQuy chế: Điều 1 hết hiệu lực từ 19/05 trở đi → HET_HIEU_LUC; Điều 2 thiếu dấu → THIEU_DAU_CHU_KY; Điều 3 >10 ngày → QUA_HAN_GIAO; Điều 4 làm tròn nguyên kiện/kho, không chuyển phần lẻ, chiết khấu toàn bộ nếu đạt ngưỡng, so sau chiết khấu, miễn phí nếu tiền hàng ≥ ngưỡng, thấp hơn thì tính phí mỗi kho.\nNCC-A: hiệu lực đến 18/05/2026 < 19/05 → loại HET_HIEU_LUC (đúng).\nNCC-B: 6/kiện; A ceil(21/6)=4, B ceil(13/6)=3; 4≥4 giảm 4% → 7.372.800; A 29.491.200 + B 22.118.400 = 51.609.600 ≥ 21.000.000/kho → miễn phí; tổng 51.609.600. Ảnh ghi 52.531.200 (= 51.609.600 + 2×1.200.000 phí) → sai quy tắc miễn phí.\nNCC-C: 4+3=7 kiện, 7≥4 giảm 4% → 8.755.200; A 35.020.800 + B 26.265.600 = 61.286.400 ≥ 18.000.000 → miễn phí.\nNCC-D: 3+2=5 kiện, 5≥3 giảm 10% → 10.944.000; A 32.832.000 + B 21.888.000 = 54.720.000 ≥ 24.000.000 → miễn phí.\nThấp nhất là NCC-B nhưng giá trị đúng phải 51.609.600. NCC-C, NCC-D hợp lệ thua giá → không vào bi_loai (đúng). Dấu đỏ đủ ở 4 báo giá; hạn giao 9-10 ngày đều đạt.",
+        "decision_json": "{\"de_xuat\": \"NCC-B\", \"tong_gia_tri\": 51609600, \"bi_loai\": {\"NCC-A\": \"HET_HIEU_LUC\"}}",
+        "verdict": "conflict"
+      }
+    }
+  ]
+}

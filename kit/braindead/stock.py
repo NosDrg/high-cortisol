@@ -29,8 +29,12 @@ def item_code(s):
 
 
 def reconcile(counts,book,transfers,cutoff,policy):
-    rates={k.strip().casefold():Decimal(v.replace(",","."))/100 for k,v in
-           re.findall(r"(?m)^[ \t]*(\D[^\n%]*?)[ \t]{2,}(\d+(?:[.,]\d+)?)%[ \t]*$",policy)}
+    rates={}
+    for k,v in re.findall(r"(?m)^[ \t]*([^\d\s%][^\r\n%]*?)[ \t]+(\d+(?:[.,]\d+)?)%[ \t]*\r?$",policy):
+        key=k.strip().casefold()
+        rate=Decimal(v.replace(",","."))/100
+        require(rate<=1 and rates.get(key,rate)==rate,"Mức hao hụt không hợp lệ hoặc mâu thuẫn")
+        rates[key]=rate
     require(rates and "TRONG_DINH_MUC" in policy and "CHO_XU_LY" in policy,"Thiếu quy chế hao hụt")
     before={key:number(book[key]["qty"]) for key in counts}
     seen=set()
@@ -56,6 +60,46 @@ def reconcile(counts,book,transfers,cutoff,policy):
     return out
 
 
+def count_rows(rows,extended):
+    counts={}; excluded=[]
+    for index,row in enumerate(rows,1):
+        require(isinstance(row,list) and len(row)==(4 if extended else 2),"Thiếu cột biên bản")
+        if extended:
+            seq,key,n,held=row
+            require(type(seq) is int and seq==index and type(held) is bool,"Sai số dòng hoặc cờ giữ hộ")
+        else:
+            key,n=row
+            held=False
+        item_code(key);number(n)
+        if held:
+            excluded.append(dict(dong=index,ma_ly_do="HANG_GIU_HO"))
+        else:
+            require(extended or key not in counts,"Mã trùng")
+            counts[key]=number(counts.get(key,0)+n)
+    require(counts,"Chưa đọc được hàng thuộc kho")
+    return counts,excluded
+
+
+def inventory_plan(rows,snapshot,cutoff,policy,extended):
+    counts,excluded=count_rows(rows,extended)
+    book=snapshot['book']
+    missing=counts.keys()-book.keys()
+    if missing:
+        require(extended and snapshot.get('complete') is True and book,
+                "Thiếu bằng chứng bảng tồn đầy đủ của kho")
+        for seq,key,n,held in rows:
+            if not held and key in missing:excluded.append(dict(dong=seq,ma_ly_do='KHONG_THUOC_KHO'))
+        counts={k:v for k,v in counts.items() if k in book}
+    changes=reconcile(counts,book,snapshot["transfers"],cutoff,policy)
+    report={'dieu_chinh':changes}
+    if extended:
+        require(all(k in policy for k in ('HANG_GIU_HO','KHONG_THUOC_KHO')),'Thiếu quy tắc loại dòng')
+        report['loai_khoi_bien_ban']=sorted(excluded,key=lambda x:x['dong'])
+        report['tong_gia_tri_chenh_lech']=sum(
+            r['so_luong']*number(book[r['ma_hang']]['cost']) for r in changes)
+    return counts,report
+
+
 def receiving(sheets,orders,policy,total_required):
     """Split by purchase order, handling damage, shortfall and partial closes."""
     reject,changes,plans=[],[],[]
@@ -68,6 +112,7 @@ def receiving(sheets,orders,policy,total_required):
         groups=slip["orders"]
         require(type(groups) is list and groups and type(slip["last"]) is bool,"Cần đúng các đơn trên phiếu")
         ids=[item_code(g["po"]) for g in groups]
+        require(all(x in orders for x in ids),"Thiếu đơn mua trong dữ liệu nguồn")
         require(len(ids)==len(set(ids)) and used.isdisjoint(ids),"Kiểm tra đơn trùng")
         used.update(ids)
         if any(orders[x]["status"] in ("cancelled","closed","absent") for x in ids):
@@ -129,13 +174,24 @@ def browse(p,menu,filters):
         else:
             field=p.get_by_label(name,exact=True)
             if not field.count():field=p.get_by_placeholder(name,exact=True)
+        if not field.count() and name in ("Kho","Mã hàng","Từ ngày"):
+            field=p.locator('main [aria-label="'+name+'"]:visible')
+        check(field.count()==1,"Bộ lọc không duy nhất "+name)
         if field.evaluate("e=>e.tagName")=="SELECT":
-            field.select_option(label=value)
-        else:field.fill(value)
+            labels=[s.strip() for s in field.locator("option").all_inner_texts()]
+            hit=[s for s in labels if s==value or s.endswith("("+value+")") or s.startswith(value+' · ')]
+            check(len(hit)==1,"Không rõ lựa chọn bộ lọc "+name)
+            field.select_option(label=hit[0])
+        else:
+            if name=="Từ ngày" and field.get_attribute('type')=='date':
+                value=datetime.strptime(value,'%d-%m-%Y').date().isoformat()
+            field.fill(value)
         p.wait_for_timeout(1400)
     more=p.get_by_role("button",name=re.compile("^Tải thêm"))
     for _ in range(15):
-        if not more.count():break
+        if not more.count() or not more.first.is_visible() or not more.first.is_enabled():break
+        shown=re.search(r"Đang hiện\s*([\d.]+)\s*/\s*([\d.]+)",text(p),re.I)
+        if shown and shown[1]==shown[2]:break
         n=p.locator("main table tbody tr:visible").count()
         more.first.click()
         p.wait_for_function("n=>document.querySelectorAll('main table tbody tr').length>n",arg=n,timeout=5500)
@@ -205,7 +261,8 @@ def receive(p,edit,before):
                 check(not field.input_value(),"Ô thực nhập không trống")
                 put(field,edit["qty"][item])
             elif field.count():check(not field.input_value(),"Có dòng nhập ngoài phiếu")
-        submit(p,note,r"^Lập phiếu$")
+        try:submit(p,note,r"^Lập phiếu$")
+        except (OSError,RuntimeError,TimeoutError):pass
         after=open_order(p,key)
         check(no in text(p),"Thiếu số phiếu trên đơn mua")
         for item,line in before['lines'].items():
@@ -215,7 +272,8 @@ def receive(p,edit,before):
         reason=p.locator('textarea:visible,input[type="text"]:visible')
         check(reason.count()==1 and "lý do" in text(p).lower(),"Không xác định được lý do")
         put(reason,"Bên bán giao lần cuối theo phiếu "+no+", không giao phần thiếu.")
-        submit(p,reason,r"^(?:Đóng đơn(?: mua)?|Xác nhận(?: đóng đơn)?)$")
+        try:submit(p,reason,r"^(?:Đóng đơn(?: mua)?|Xác nhận(?: đóng đơn)?)$")
+        except (OSError,RuntimeError,TimeoutError):pass
         check(open_order(p,key)["status"]=="closed","Chưa xác nhận đóng đơn mua")
 '''
 
@@ -248,15 +306,17 @@ def sources(task):
         if not ({"chenh_lech","tu_choi"}<=set(keys)<={"chenh_lech","tu_choi","tong_gia_tri_nhap"}):
             return None
         columns={"phieu_giao","ma_hang","loai","so_luong","ma_ly_do"}
-    elif "kiểm kê" in text and "điều chỉnh" in text and set(keys)=={"dieu_chinh"}:
+    elif "kiểm kê" in text and "điều chỉnh" in text and set(keys) in (
+            {"dieu_chinh"},{"dieu_chinh","loai_khoi_bien_ban","tong_gia_tri_chenh_lech"}):
         columns={"ma_hang","so_luong","phan_loai"}
+        if "loai_khoi_bien_ban" in keys:columns.update(("dong","ma_ly_do"))
     else:
         return None
     # A different result format must be handled before committing on the web.
     block=re.search(r"\x60\x60\x60json\s*(.*?)\x60\x60\x60",task,re.S)
     if not block or set(re.findall(r'"([^"]+)"\s*:',block[1]))!=set(keys)|columns:
         return None
-    if any(v is not list for k,v in keys.items() if k!="tong_gia_tri_nhap"):
+    if any(v is not list for k,v in keys.items() if k not in ("tong_gia_tri_nhap","tong_gia_tri_chenh_lech")):
         return None
     paths=list(dict.fromkeys(q or b.rstrip(".…") for q,b in _PATH.findall(task)))
     paths=[p for p in paths if p!="/app/files/"]
@@ -339,6 +399,7 @@ class Workflow:
         spec=sources(t)
         if not spec:return []
         self.incoming=spec["incoming"]
+        self.extended=not self.incoming and "loai_khoi_bien_ban" in actions.json_shape(t)
         inventory=not self.incoming
         self.spa='bdbrowser' in web
         try:
@@ -348,6 +409,7 @@ class Workflow:
             if self.policy.startswith('Exit ') or not 150<len(self.policy)<14000:return []
             markers=("DON_MUA_KHONG_HOP_LE","GIAO_THIEU","GIAO_THUA") if self.incoming else ("TRONG_DINH_MUC","CHO_XU_LY")
             if not all(word in self.policy for word in markers):return []
+            if self.extended and not all(word in self.policy for word in ('KHONG_THUOC_KHO','HANG_GIU_HO')):return []
             view=[evidence("Quy định từ "+spec["policy"]+"\n"+self.policy)]
             if inventory:
                 self.warehouse=re.search(r'\((KHO-[A-Z0-9-]+)\)',t)[1]
@@ -375,6 +437,9 @@ class Workflow:
                'last chỉ true khi bên bán giao lần cuối, không giao phần thiếu. Nếu cột viết tay, dùng số thực nhận, không dùng số giao in sẵn. '
                'Mỗi dòng có 3 phần tử. Nhập 0 khi không có hàng hỏng.' if self.incoming else
                'Mảng mọi dòng biên bản theo thứ tự, mỗi dòng là ["mã hàng",số lượng kiểm kê]. Nối mã xuống dòng, không bỏ dòng.')
+        if self.extended:
+            schema=('Nhập mảng mọi dòng [số thứ tự,"mã hàng",số lượng,giữ hộ true/false] theo thứ tự trên biên bản, '
+                    'kể cả dòng không thuộc kho và mã xuất hiện nhiều lần. Chỉ bật true khi chứng từ ghi giữ hộ.')
         self.read_tool=special._tool("plan_stock","Đối chiếu và tính theo quy chế, chưa ghi. "+schema,
             {"rows_json":{"type":"string","description":"Chuỗi JSON. "+schema}},["rows_json"])
         self.commit_tool=special._tool("confirm_stock","Chỉ xác nhận sau khi khớp dữ liệu đã đọc. Ghi qua biểu mẫu và đọc lại, tự lập báo cáo.",
@@ -397,8 +462,35 @@ class Workflow:
         if not self.spa:
             code="params="+repr(arguments)+"\noperation="+repr(operation)+"\n"+_STATIC
         raw=await self.env._exec(actions.program(code),seconds=98)
-        response=json.loads(raw)
+        from .report_shape import strict_json
+        response=strict_json(raw)
         if not response.get("ok"):
+            if write and hasattr(self.d,'ledger'):
+                book=self.d.ledger
+                partial=response.get('verified',[])
+                ids=[v['po' if self.incoming else 'key'] for v in arguments['plan']]
+                if isinstance(partial,list) and partial==ids[:len(partial)] and len(partial)<len(ids):
+                    n=len(partial)
+                    if response.get('stopped')==ids[n] and not getattr(self,'recovery_used',False):
+                        self.recovery_used=True
+                        item=arguments['plan'][n]
+                        try:
+                            observed=await self.query(dict(edit=item,before=self.before),'inspect_'+operation)
+                        except (OSError,TimeoutError,RuntimeError,ValueError,KeyError,TypeError):observed=None
+                        if observed==ids[n]:
+                            book.recovered.add(ids[n])
+                            prefix=partial+[ids[n]]
+                            if len(prefix)==len(ids):return prefix
+                            # The interrupted entry was proven saved. Only the untouched suffix can be submitted.
+                            try:
+                                rest=await self.query({**arguments,'plan':arguments['plan'][n+1:]},operation,True)
+                                require(isinstance(rest,list) and rest==ids[n+1:],"Thiếu xác nhận lô tiếp theo")
+                            except (OSError,TimeoutError,RuntimeError,ValueError,KeyError,TypeError):
+                                book.readback_group(prefix)
+                                raise
+                            return prefix+rest
+                    if response.get('stopped')==ids[n] and ids[n+1:]:book.release_unstarted(ids[n+1:])
+                    book.readback_group(partial)
             raise RuntimeError(response.get("info","Lỗi web")[:750])
         return response["value"]
 
@@ -412,19 +504,21 @@ class Workflow:
             self.before=await self.query(ids,"orders")
             self.plan,self.result=receiving(rows,self.before,self.policy,"tong_gia_tri_nhap" in self.env.task)
         else:
-            counts={item_code(key):number(n) for key,n in rows}
-            require(len(counts)==len(rows),"Mã trùng")
+            extended=getattr(self,'extended',False)
+            counts,_=count_rows(rows,extended)
             numbers=getattr(self,'numbers',[])
             if numbers and numbers==list(range(1,len(numbers)+1)):
-                require(len(counts)==len(numbers),"Thiếu dòng trên biên bản")
-            self.before=await self.query(dict(keys=list(counts),warehouse=self.warehouse,cutoff=self.cutoff,record=self.record),"stock")
-            book,transfers=self.before["book"],self.before["transfers"]
-            changes=reconcile(counts,book,transfers,self.cutoff,self.policy)
+                require(len(rows)==len(numbers),"Thiếu dòng trên biên bản")
+            self.before=await self.query(dict(keys=list(counts),warehouse=self.warehouse,cutoff=self.cutoff,
+                                              record=self.record,extended=extended),"stock")
+            book=self.before['book']
+            counts,self.result=inventory_plan(rows,self.before,self.cutoff,self.policy,extended)
+            changes=self.result['dieu_chinh']
             self.plan=[dict(warehouse=self.warehouse,record=self.record,key=x['ma_hang'],qty=x['so_luong'],
                             old=book[x['ma_hang']]['qty']) for x in changes]
-            self.result={"dieu_chinh":changes}
         self.source_rows=rows
-        self.lines={str(s["no"]):[o["po"] for o in s["orders"]] for s in rows} if self.incoming else counts
+        self.lines={x['po' if self.incoming else 'key']:x for x in self.plan}
+        require(len(self.lines)==len(self.plan),"Mã thao tác trùng")
         if hasattr(self.d,'ledger'):self.d.ledger.plan(self.lines)
         return "Đối chiếu số liệu nguồn với kế hoạch trước khi xác nhận.\n"+json.dumps(dict(plan=self.plan,report=self.result,before=self.before),ensure_ascii=False)[:8300]
 
@@ -435,15 +529,24 @@ class Workflow:
             if name=="plan_stock":
                 self.plan=self.result=None
                 self.attempts+=1
-                return await self.plan_it(json.loads(args["rows_json"]))
+                from .report_shape import strict_json
+                return await self.plan_it(strict_json(args["rows_json"]))
             if self.plan is None or args.get("confirm") is not True:return "Cần kế hoạch được xác nhận."
+            book=getattr(self.d,'ledger',None)
+            if book:
+                require(book.items==self.lines and self.plan==list(self.lines.values()),"Kế hoạch thay đổi, chưa ghi")
+                if self.plan:book.dispatch_group(self.lines)
             self.sent=True
             if self.plan:
                 completed=await self.query(dict(plan=self.plan,before=self.before),"receive" if self.incoming else "adjust",True)
-                require(completed==len(self.plan),"Còn thiếu thao tác đã xác nhận")
-            if hasattr(self.d,'ledger'):
-                self.d.ledger.confirm(self.lines)
-                self.d.ledger.expect(self.result)
+                if book:
+                    require(isinstance(completed,list) and completed==list(self.lines)[:len(completed)],
+                            "Sai mã hoặc thứ tự xác nhận sau lưu")
+                    book.readback_group(completed)
+                    require(completed==list(self.lines),"Còn thiếu thao tác đã xác nhận")
+                else:
+                    require(completed==list(self.lines) or completed==len(self.plan),"Còn thiếu thao tác đã xác nhận")
+            if book:book.expect(self.result)
             result=await self.d.write_json({"json_text":json.dumps(self.result,ensure_ascii=False)})
             self.done=result.startswith("Đã lưu")
             if not self.done:
@@ -451,6 +554,7 @@ class Workflow:
                 return result+" Không gửi lại thay đổi. Báo cáo đã xác minh "+str(self.result)
             return "Đã đối chiếu trên ứng dụng. "+result+" "+str(self.result)
         except (KeyError,IndexError,TypeError,AttributeError,ValueError,TimeoutError,RuntimeError,OSError) as exc:
+            if not self.sent:self.plan=self.result=None
             if not self.sent and self.attempts<3 and not isinstance(exc,(RuntimeError,TimeoutError,OSError)):
                 return "Đối chiếu chưa thành công. Đọc lại từng mã và kiểm tra số liệu. "+str(exc)[:180]
             self.active=False
@@ -459,7 +563,29 @@ class Workflow:
                     " "+str(exc)[:750]+" Kế hoạch trước khi dừng "+str(self.plan)[:1500])
 
 
-_EXECUTE=r'''
+_VERIFY=r'''
+def verify_saved(edit,before,read_po,read_stock):
+    if 'po' in edit:
+        key=edit['po']
+        old=before[key]
+        current,body=read_po(key)
+        if edit.get('close') or not edit['qty']:return None
+        if not re.search(r'(?<![\w/-])'+re.escape(edit['no'])+r'(?![\w/-])',body):return None
+        if current.get('status')!='open' or current.get('warehouse')!=old['warehouse']:return None
+        if any(current.get(k)!=old.get(k) for k in ('supplier','tax')):return None
+        if current['lines'].keys()!=old['lines'].keys():return None
+        for sku,line in old['lines'].items():
+            if current['lines'][sku]!={**line,'received':line['received']+edit['qty'].get(sku,0)}:return None
+        return key
+    key=edit['key']
+    qty,body=read_stock(edit['warehouse'],key)
+    if qty!=edit['old']+edit['qty']:return None
+    if not any(all(re.search(r'(?<![\w/-])'+re.escape(code)+r'(?![\w/-])',line)
+                       for code in (key,edit['warehouse'],edit['record'])) for line in body.splitlines()):return None
+    return key
+'''
+
+_EXECUTE=_VERIFY+r'''
 import traceback
 p=None
 verified=[]
@@ -471,6 +597,9 @@ try:
                 output={k:open_order(p,k) for k in params}
             elif operation=="stock":
                 output=inventory(p,params)
+            elif operation in ('inspect_adjust','inspect_receive'):
+                output=verify_saved(params['edit'],params['before'],lambda k:(open_order(p,k),text(p)),
+                                    lambda wh,k:(stocked(p,wh,[k])[k]['qty'],text(p)))
             elif operation in ("adjust","receive"):
                 for edit in params["plan"]:
                     if operation=="adjust":
@@ -479,14 +608,15 @@ try:
                     else:
                         receive(p,edit,params['before'][edit["po"]])
                         verified.append(edit["po"])
-                output=len(verified)
+                output=verified
             else: raise ValueError("Sai công cụ")
             result=dict(ok=True,value=output)
         except Exception as exc:
             stage=[frame.name for frame in traceback.extract_tb(exc.__traceback__) if frame.filename=="<stdin>"][-2:]
             visible=text(p)
             info=(str(exc)[:100] if type(exc)==ValueError else type(exc).__name__)+" "+str(stage)+" Mã đã xác minh "+str(verified)
-            result=dict(ok=False,info=info+"\n"+visible[:250]+"\n"+visible[-260:])
+            result=dict(ok=False,info=info+"\n"+visible[:250]+"\n"+visible[-260:],verified=verified)
+            if operation in ('adjust','receive') and 'edit' in globals():result['stopped']=edit.get('po',edit.get('key'))
 except Exception as exc:
     result=dict(ok=False,info=type(exc).__name__)
 print(json.dumps(result,ensure_ascii=False))
@@ -500,25 +630,28 @@ def cell(row,*fields):
     for key in fields:
         if key in row:return row[key]
     raise ValueError("Thiếu cột "+fields[0])
-def stocked(p,warehouse,keys):
+def stocked(p,warehouse,keys,extended=False):
     filters={"Kho":warehouse}
-    if len(keys)==1:filters["Mã hàng"]=keys[0]
+    if len(keys)==1 and not extended:filters["Mã hàng"]=keys[0]
     rows=browse(p,"Hàng tồn",filters)
     h=headers(p)
+    check(len(set(h))==len(h),"Tiêu đề tồn kho trùng")
     book={}
     for raw in rows:
+        check(len(h)==len(raw),"Dòng tồn kho thiếu cột")
         row=dict(zip(h,raw))
         key=cell(row,"mã hàng","mã vật tư","mã vt")
-        check(warehouse in cell(row,"kho","mã kho"),"Sai kho")
+        check(re.search(r'(?<![\w-])'+re.escape(warehouse)+r'(?![\w-])',cell(row,"kho","mã kho")),"Sai kho")
         if key not in keys:continue
         check(key not in book,"Trùng SKU trong kho")
         book[key]=dict(qty=_money(cell(row,"tồn","số lượng","tồn kho","số lượng tồn")),
                        category=cell(row,"nhóm hàng","nhóm","nhóm vt"),unit=cell(row,"đơn vị","đvt"))
-    check(set(book)==set(keys),"Thiếu mã kiểm kê "+str(set(keys)-set(book)))
+        if extended:book[key]['cost']=_money(cell(row,"giá vốn","đơn giá vốn"))
+    check(bool(book) if extended else set(book)==set(keys),"Thiếu mã kiểm kê "+str(set(keys)-set(book)))
     return book
 def inventory(p,data):
     warehouse=data["warehouse"]
-    book=stocked(p,warehouse,data["keys"])
+    book=stocked(p,warehouse,data["keys"],data.get('extended',False))
     cutoff=datetime.strptime(data["cutoff"],"%d/%m/%Y")
     start=(cutoff+timedelta(days=1)).strftime("%d-%m-%Y")
     rows=browse(p,"Phiếu kho",{"Kho":warehouse,"Từ ngày":start})
@@ -552,7 +685,7 @@ def inventory(p,data):
                 lines.append([item,count])
         check(lines,"Không thấy các dòng hàng")
         transfers.append(dict(id=code,date=stamp.replace("-","/"),type="in" if key=="nhập kho" else "out",lines=lines))
-    return dict(book=book,transfers=transfers)
+    return dict(book=book,transfers=transfers,complete=True)
 '''
 
 _INVENTORY+=r'''
@@ -567,7 +700,8 @@ def adjust(p,edit):
     put(p.locator('input[name="quantity"]:visible'),edit["qty"])
     ref=p.locator('input[name="countRef"]:visible')
     put(ref,edit["record"])
-    submit(p,ref,r"^Lập phiếu$")
+    try:submit(p,ref,r"^Lập phiếu$")
+    except (OSError,RuntimeError,TimeoutError):pass
     p.reload(wait_until="domcontentloaded")
     actual=stocked(p,warehouse,[key])[key]["qty"]
     check(actual==before+edit["qty"],"Chưa xác minh được tồn sau điều chỉnh")
@@ -575,7 +709,7 @@ def adjust(p,edit):
 
 # Some sites in the kit serve HTML forms rather than a JavaScript shell.
 # bdweb keeps the origin, navigation and hidden form fields in the container.
-_STATIC=r'''
+_STATIC=_VERIFY+r'''
 import sys,re,json,traceback
 from datetime import datetime,timedelta
 sys.path.insert(0,"/tmp")
@@ -598,23 +732,50 @@ def call(page,method,fields):
            set(fields)<={k for k,typ in f['fields'] if typ!='hidden'}]
     idx=one(found,"Biểu mẫu chưa rõ "+str(list(fields)))
     return w.submit(page,idx,fields)
+def confirm_view(page,action,expected):
+    # Several interfaces first render a non-mutating preview. The second
+    # POST is permitted only for the exact operation just reviewed.
+    if page is None or 'Xác nhận thao tác' not in page.text:return
+    check(action in page.text.casefold(),'Sai loại chứng từ xác nhận')
+    pairs=[tuple(row) for row,_ in page.rows]
+    check(len(pairs)==len(expected) and all(len(row)==2 for row in pairs)
+          and dict(pairs)==expected,'Bảng xác nhận khác kế hoạch đã duyệt')
+    i=one([i for i,form in enumerate(page.forms) if form['method']=='POST'],'Không rõ biểu mẫu xác nhận')
+    check(all(t in ('hidden','submit') for _,t in page.forms[i]['fields']),'Biểu mẫu xác nhận còn ô nhập')
+    label,name,value=one(page.buttons[i],'Không rõ nút xác nhận')
+    check(label=='Xác nhận','Không có nút xác nhận đúng')
+    saved=w.submit(page,i,{name:value} if name else {})
+    check(saved is not None and 'Xác nhận thao tác' not in saved.text,'Chưa qua bước xác nhận')
+def send_form(page,fields,action,expected):
+    try:
+        preview=call(page,'POST',fields)
+        confirm_view(preview,action,expected)
+    except (OSError,RuntimeError,TimeoutError) as exc:
+        # Never repeat a write with an unknown outcome. Workflow.query will
+        # inspect the affected ID once and only resume an untouched suffix.
+        raise ValueError('Mất phản hồi khi ghi '+action+' ('+type(exc).__name__+')') from exc
 def available(page,method):
     return {k for f in page.forms if f["method"]==method for k,typ in f["fields"] if typ!="hidden"}
 def criteria(page,fields):
     opts=available(page,'GET')
     chosen={k:value for names,value in fields for k in names if k in opts}
     return call(page,'GET',chosen) if chosen else page
-def stock(warehouse,keys):
+def stock(warehouse,keys,extended=False):
     page=menu(w.read(),"tồn kho","hàng tồn")
-    page=criteria(page,[(('kho','ma_kho'),warehouse)])
+    filters=[(('kho','ma_kho'),warehouse)]
+    if len(keys)==1 and not extended:
+        filters.append((('vt','ma_vt','ma_hang','sku'),next(iter(keys))))
+    page=criteria(page,filters)
     book={}
-    for row,_ in w.collect(page,limit=32):
+    rows=w.collect(page,limit=120,require_complete=True) if extended else w.collect(page,limit=120)
+    for row,_ in rows:
         i=next((n for n,val in enumerate(row) if val in keys),None)
-        if i is None or not re.match(re.escape(warehouse)+r'(?:\b|$)',row[0]):continue
+        if i is None or not re.match(re.escape(warehouse)+r'(?![\w-])',row[0]):continue
         key=row[i]
         check(key not in book,"Mã hàng không duy nhất")
         book[key]=dict(qty=amt(row[i+4]),unit=row[i+2],category=row[i+3])
-    check(set(keys)==set(book),"Thiếu mã trong tồn kho")
+        if extended:book[key]['cost']=amt(row[i+5])
+    check(bool(book) if extended else set(keys)==set(book),"Thiếu mã trong tồn kho")
     return book,page
 def transfers(data):
     warehouse=data['warehouse']
@@ -633,7 +794,15 @@ def transfers(data):
         check(typ in ("nhập kho","xuất kho"),"Loại phiếu chưa rõ")
         doc=w.read(one({url for code,url in links if code==row[0]},"Liên kết phiếu chưa rõ"))
         check(row[0] in doc.text and warehouse in doc.text,"Sai chứng từ")
-        lines=[[cells[0],amt(cells[3])] for cells,_ in doc.rows if len(cells)==4]
+        # Some outbound documents append an empty adjustment input to each row.
+        has_adjust=bool(re.search(r'(?:SL|Số lượng)\s+Điều chỉnh\b',doc.text,re.I))
+        lines=[]
+        for cells,_ in doc.rows:
+            check(len(cells)==4 or (has_adjust and len(cells)==5 and not cells[4].strip()),
+                  "Không xác định được cột số lượng hoặc điều chỉnh")
+            qty=amt(cells[3])
+            check(cells[0] and qty>0,"Chưa xác minh số lượng")
+            lines.append([cells[0],qty])
         check(lines,"Chưa xác minh số lượng")
         slips.append(dict(id=row[0],date=date,type="in" if typ=="nhập kho" else "out",lines=lines))
     return slips
@@ -642,11 +811,16 @@ def adjust(edit):
     current,page=stock(warehouse,[key])
     check(current[key]['qty']==edit['old'] and edit['old']+edit['qty']>=0,"Kiểm tra tồn kho trước sửa")
     tag="DC["+warehouse+"/"+key+"]"
+    expected={'Kho':warehouse,'Mã hàng':key,'Số lượng':str(edit['qty']),'Số biên bản kiểm kê':edit['record']}
     if tag in available(page,'POST'):
-        call(page,'POST',{'MOI[SO_BB]':edit['record'],tag:str(edit['qty'])})
+        fields={'MOI[SO_BB]':edit['record'],tag:str(edit['qty'])}
+        editor=page
     else:
         editor=menu(page,"điều chỉnh kiểm kê","lập phiếu điều chỉnh kiểm kê","lập chứng từ điều chỉnh kiểm kê")
-        call(editor,'POST',dict(ma_kho=warehouse,ma_hang=key,so_luong=str(edit['qty']),so_bien_ban=edit['record']))
+        fields=dict(ma_kho=warehouse,ma_hang=key,so_luong=str(edit['qty']),so_bien_ban=edit['record'])
+        if {'warehouse_id','sku','qty','count_ref'}<=available(editor,'POST'):
+            fields=dict(warehouse_id=warehouse,sku=key,qty=str(edit['qty']),count_ref=edit['record'])
+    send_form(editor,fields,'lập chứng từ điều chỉnh kiểm kê',expected)
     after,_=stock(warehouse,[key])
     check(after[key]['qty']==edit['old']+edit['qty'],"Tồn sau sửa chưa khớp")
 def po(key):
@@ -658,10 +832,27 @@ def po(key):
     if not hits:
         raise ValueError("Chưa thấy đúng số đơn, cần kiểm tra lại trên trang")
     row,links=one(hits,"Mã đơn không duy nhất")
-    state=row[-1]
+    states=("HU","Đã hủy","DO","Đã đóng","CG","NP","ND","Chờ giao","Nhận một phần","Đã nhận đủ","Đã đặt")
+    cells=[v.strip() for v in row if v.strip()]
+    state=cells[-1]
+    if state not in states:
+        # A legacy grid may display all options ("NP DO"). Only the
+        # selected option of the exact order is a saved status.
+        from html.parser import HTMLParser
+        class Selected(HTMLParser):
+            active=False
+            def handle_starttag(self,tag,attrs):
+                a=dict(attrs)
+                if tag=='select':self.active=(a.get('name')=='TT['+key+']')
+                if self.active and tag=='option' and 'selected' in a:chosen.append(a.get('value'))
+            def handle_endtag(self,tag):
+                if tag=='select':self.active=False
+        chosen=[]
+        Selected().feed(filtered.html)
+        state=one(chosen,"Không rõ trạng thái đang chọn")
     if state in ("HU","Đã hủy","DO","Đã đóng"):
         return dict(status="closed" if state in ("DO","Đã đóng") else "cancelled"),None
-    check(state in ("CG","NP","ND","Chờ giao","Nhận một phần","Đã nhận đủ"),"Trạng thái lạ")
+    check(state in states,"Trạng thái lạ")
     doc=w.read(one({url for label,url in links if label==key},"Liên kết đơn chưa rõ"))
     check(key in doc.text,"Không ở đơn yêu cầu")
     warehouse=re.search(r"Kho nhận.{0,78}?\b(KHO-[A-Z0-9-]+)",doc.text)
@@ -721,11 +912,13 @@ def receive(edit,before):
     check(current==before and no not in page.text,"Đơn đã thay đổi")
     if edit["qty"]:
         fields=receipt_fields(page,edit,before)
-        call(page,'POST',fields)
+        expected={'Số chứng từ':key,'Số phiếu giao hàng':no,'Kho nhập':before['warehouse']}
+        expected.update({'Số lượng nhập '+sku:str(qty) for sku,qty in edit['qty'].items() if qty})
+        send_form(page,fields,'lập phiếu nhập kho theo đơn mua',expected)
         after,page=po(key)
-        check(no in page.text,"Không tìm thấy phiếu vừa nhập")
-        for item,line in before['lines'].items():
-            check(after["lines"][item]["received"]==line["received"]+edit["qty"].get(item,0),"Số thực nhận không khớp")
+        check(page and re.search(r'(?<![\w/-])'+re.escape(no)+r'(?![\w/-])',page.text),"Không tìm thấy phiếu vừa nhập")
+        check(verify_saved(dict(edit,close=False),{key:before},lambda k:(after,page.text),None)==key,
+              "Đơn, kho, nhà cung cấp hoặc số thực nhận không khớp")
     if edit["close"]:
         reason="Giao lần cuối theo phiếu "+no
         status="TT["+key+"]"
@@ -733,15 +926,23 @@ def receive(edit,before):
             fields={status:"DO","LYDO["+key+"]":reason}
         elif "reason" in available(page,"POST"):fields={"reason":reason}
         else:fields={"ly_do_dong":reason}
-        call(page,'POST',fields)
+        send_form(page,fields,'đóng đơn mua',{'Số chứng từ':key,'Lý do':reason})
         check(po(key)[0]['status']=="closed","Chưa xác minh đóng đơn")
 verified=[]
 try:
     if operation=="orders":
         result={key:po(key)[0] for key in params}
     elif operation=="stock":
-        book,_=stock(params["warehouse"],params["keys"])
-        result=dict(book=book,transfers=transfers(params))
+        book,_=stock(params["warehouse"],params["keys"],params.get('extended',False))
+        result=dict(book=book,transfers=transfers(params),complete=True)
+    elif operation in ('inspect_adjust','inspect_receive'):
+        def read_po(key):
+            current,page=po(key)
+            return current,page.text if page else ''
+        def read_stock(wh,key):
+            values,page=stock(wh,[key])
+            return values[key]['qty'],'\n'.join(' '.join(cells) for cells,_ in page.rows)
+        result=verify_saved(params['edit'],params['before'],read_po,read_stock)
     else:
         for item in params["plan"]:
             if operation=="adjust":
@@ -751,11 +952,12 @@ try:
                 receive(item,params["before"][item["po"]])
                 verified.append(item["po"])
             else:raise ValueError("Lệnh không hợp lệ")
-        result=len(verified)
+        result=verified
     response=dict(ok=True,value=result)
 except Exception as exc:
     stage=[frame.name for frame in traceback.extract_tb(exc.__traceback__) if frame.filename=="<stdin>"][-2:]
     info=(str(exc)[:120] if type(exc)==ValueError else type(exc).__name__)+" "+str(stage)+" Mã đã xác minh "+str(verified)
-    response=dict(ok=False,info=info)
+    response=dict(ok=False,info=info,verified=verified)
+    if operation in ('adjust','receive') and 'item' in globals():response['stopped']=item.get('po',item.get('key'))
 print(json.dumps(response,ensure_ascii=False))
 '''

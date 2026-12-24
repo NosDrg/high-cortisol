@@ -2,6 +2,7 @@
 from __future__ import annotations
 import json,re,hashlib
 from . import special,actions,desk
+from . import desk_mail
 
 _KEYS={"Tab","Enter","Home","End","Up","Down","Left","Right","Escape","BackSpace",
        "ctrl+a","ctrl+s","ctrl+Tab","ctrl+1","ctrl+2","ctrl+3","ctrl+4","ctrl+5",
@@ -83,8 +84,13 @@ def x11(item):
     elif op=='type':desktop(['xdotool','type','--clearmodifiers','--delay','15','--',item['text']])
 '''
 _RUN=_TRANSPORT+r'''
+import zlib
+pixels=[]
 def snap():
     raw=invoke(None) if remote else desktop(['import','-window','root','png:-'])
+    if globals().get('read_pixels',False):
+        rgb=subprocess.run(['convert','png:-','-depth','8','rgb:-'],input=raw,capture_output=True,check=True,timeout=5).stdout
+        pixels.append(base64.b64encode(zlib.compress(rgb,2)).decode('ascii'))
     out=subprocess.run(['convert','png:-','-quality','92','jpg:-'],input=raw,capture_output=True,check=True,timeout=5)
     return base64.b64encode(out.stdout).decode('ascii')
 os.environ['DISPLAY']=':99'
@@ -101,9 +107,9 @@ for j,action in enumerate(payload):
             else:x11(action)
             time.sleep((.34 if remote else .21) if op=='click' else .15)
     except Exception as e:
-        print(json.dumps([j,type(e).__name__,pics]))
+        print(json.dumps([j,type(e).__name__,pics,pixels]))
         break
-else:print(json.dumps([len(payload),"OK",pics]))
+else:print(json.dumps([len(payload),"OK",pics,pixels]))
 '''
 
 def detect(task):
@@ -132,6 +138,56 @@ _ADVICE={
  'viewer':'Đọc từng trang tăng dần, cuộn hoặc thu nhỏ nếu cần. Đọc nhãn và thứ tự ô bên dưới. Dùng enter_answers khi đủ dữ liệu, kiểm tra lại các giá trị đã nhập trên ảnh rồi bấm Lưu đáp án bằng work_queue trước khi kết thúc.'
 }
 
+def mail_review(kind):
+    if kind=='profiles':
+        return ('Đọc danh sách yêu cầu cập nhật hồ sơ ban đầu, thư mới nhất của từng khách, kết quả hồ sơ, '
+                'trạng thái yêu cầu và hộp thư đã gửi. Không bỏ khách. decision_json phải là object theo mã KH-... '
+                'mỗi giá trị gồm mail (mã M-... đúng thư mới nhất), sent (số thư đi đúng người và đúng mã), '
+                'closed (boolean đã đóng đúng yêu cầu), ket_qua, reason_code, dia_chi_moi từ bằng chứng. '
+                'Không đóng khi từ chối. Kiểm đủ bốn dòng tiếng Việt. ')
+    if kind=='supplier':
+        return ('Đọc thư gốc của trưởng phòng, quy chế, từng báo giá và thư đi. Kiểm giá giao đủ theo từng kho, '
+                'phí, hiệu lực, chữ ký và dấu đỏ. Không loại nhà cung cấp chỉ vì giá cao. '
+                'decision_json phải có mail (mã M-... của thư yêu cầu), sent (số thư trả lời có đúng mã, người nhận và nhãn), '
+                'de_xuat, tong_gia_tri và bi_loai theo chứng từ. ')
+    return ''
+
+
+def mail_readback(kind,declared,observed):
+    """Compare an independent reread of the outbox and GUI against the report."""
+    if not isinstance(declared,dict) or not isinstance(observed,dict):return False
+    def sent_once(row):
+        return (isinstance(row,dict) and isinstance(row.get('mail'),str)
+                and bool(re.fullmatch(r'M-\d+',row['mail'])) and type(row.get('sent'))==int and row['sent']==1)
+    if kind=='profiles':
+        customers=declared.get('khach_hang')
+        if (set(declared)!={'khach_hang'} or not isinstance(customers,dict) or not customers
+                or customers.keys()!=observed.keys()):return False
+        seen=set()
+        for key,row in customers.items():
+            actual=observed[key]
+            if not re.fullmatch(r'KH-\d+',key) or not sent_once(actual) or actual['mail'] in seen:return False
+            seen.add(actual['mail'])
+            if not isinstance(row,dict) or set(row)!={'ket_qua','reason_code','dia_chi_moi'}:return False
+            approved=row['ket_qua']=='CHAP_NHAN'
+            if approved:
+                if row['reason_code'] is not None or not isinstance(row['dia_chi_moi'],str) or not row['dia_chi_moi'].strip():return False
+            elif (row['ket_qua']!='TU_CHOI' or row['reason_code'] not in ('THIEU_DAU','SAI_MST')
+                    or row['dia_chi_moi'] is not None):return False
+            if actual.get('closed') is not approved or {k:v for k,v in actual.items() if k not in ('sent','mail','closed')}!=row:return False
+        return True
+    if kind=='supplier':
+        if set(declared)!={'de_xuat','tong_gia_tri','bi_loai'} or not sent_once(observed):return False
+        winner,amount,excluded=(declared[f] for f in ('de_xuat','tong_gia_tri','bi_loai'))
+        return bool(isinstance(winner,str) and re.fullmatch(desk_mail.VENDOR,winner)
+                    and isinstance(excluded,dict) and winner not in excluded and type(amount)==int and amount>0
+                    and type(observed.get('tong_gia_tri'))==int
+                    and all(isinstance(key,str) and re.fullmatch(desk_mail.VENDOR,key) and
+                            isinstance(v,str) and re.fullmatch(r'[A-Z][A-Z0-9_]*',v) for key,v in excluded.items())
+                    and {k:v for k,v in observed.items() if k not in ('mail','sent')}==declared)
+    return False
+
+
 class Workflow:
     def __init__(self,d,*,generic=False):
         self.d=d
@@ -141,6 +197,9 @@ class Workflow:
         self.active=False
         self.history=[]
         self.saved=False
+        self.mail_session=None
+        self.reader=None
+        self.views=[]
         self.cash_photos={}
         self.voucher_photos={}
         self.entries=0
@@ -156,9 +215,14 @@ class Workflow:
 
     async def execute(self,steps):
         payload=validate(steps,self.remote)
-        code=f'remote={self.remote!r}\npayload={payload!r}\n'+_RUN
+        capture=self.remote and self.kind in ('profiles','supplier','credit')
+        code=f'remote={self.remote!r}\npayload={payload!r}\nread_pixels={capture!r}\n'+_RUN
+        self.views=[]
         raw=await self.env._exec(actions.program(code,isolated=True),seconds=62)
-        n,msg,pics=json.loads(raw)
+        n,msg,pics,*extra=json.loads(raw)
+        if capture and msg=='OK' and n==len(payload) and extra and len(extra[0])==len(pics):
+            from .desk_pixels import View, unpack
+            self.views=[View(unpack(x)) for x in extra[0]]
         if type(n)!=int or type(pics)!=list or not all(isinstance(s,str) and re.fullmatch(r"[a-zA-Z0-9+/=]+",s) for s in pics):
             raise ValueError()
         self.history.append([n,msg,len(pics)])
@@ -189,9 +253,19 @@ class Workflow:
                 if isinstance(rule,str):out.append(label(rule))
                 elif isinstance(rule,list):out.extend(rule)
         initial=await self.execute([["view"]])
+        # A cold remote desktop may initially show only the wallpaper. Keep the
+        # first usable inbox as source evidence. Never click to dismiss a screen.
+        if self.remote and self.kind in ('supplier','profiles'):
+            for _ in range(4):
+                if not self.views or self.views[-1].layout(self.kind):break
+                initial=await self.execute([['wait'],['wait'],['view']])
         if not isinstance(initial,list):return []
         out.extend(initial)
         self.active=True
+        contract={'supplier':{'de_xuat','tong_gia_tri','bi_loai'},'profiles':{'khach_hang'}}
+        if self.kind in contract and set(getattr(self.env,'report_keys',{}))==contract[self.kind]:
+            self.mail_session=desk_mail.Session(self.kind)
+            self.env.tools.extend(desk_mail.tools(self.kind))
         if not any(t['function']['name']=='work_queue' for t in self.env.tools):
             self.env.tools.append(self.tool)
         if self.kind=="viewer":self.env.tools.append(self.form)
@@ -201,6 +275,19 @@ class Workflow:
 
     async def turn(self,index,remaining):
         if not self.active:return None
+        if self.mail_session:
+            desk=self.mail_session
+            names={'work_queue'}
+            if not desk.attempted:names.add('plan_desk_mail')
+            if desk.report:
+                if any(k in desk.pending() for k in desk.letters):names.add('fill_reply')
+                if desk.filled or 'tickets' in desk.pending() or desk.last in desk.attempted-desk.confirmations:names.add('save_desk')
+                if not desk.pending() and desk.readback:names.add('write_json')
+            hint=('Giao diện 1280x720. work_queue chỉ điều hướng, chọn trạng thái và chụp. Gộp nhiều view. '
+                  'Không bấm Lưu hoặc Gửi bằng work_queue. '+desk.hint(self.d.max_steps-index))
+            if self.d.same_screen or desk.repeats:
+                hint+=' Ảnh không đổi. Không bấm lại điểm cũ. PDF đã mở ở tab mới thì ctrl+1 về thư. Dùng alt+Left về bảng.'
+            return [t for t in self.env.tools if t['function']['name'] in names],hint
         hint=_ADVICE[self.kind]+" Dùng work_queue theo chuỗi ngắn. Ảnh gốc 1280x"+("720." if self.remote else "800.")+" Ghi bằng chứng vào note. Tài liệu có thể mở tab mới. Chỉ thao tác trong phần mềm bài thi."
         names={"work_queue"}
         if self.kind=="cash" and self.inventory in self.env.tools and not self.d.ledger.cash and index<4:
@@ -220,6 +307,7 @@ class Workflow:
         if index<4 and self.kind=="credit":
             hint+=" Bấm đúng đường dẫn PDF (phần gạch chân). Nếu có nút Chờ duyệt công nợ ở góc trên phải, bấm nó để lọc, không dùng bảng Đã giao."
         if self.kind in ("profiles","supplier"):
+            hint+=" Chụp ảnh thư gốc, kết quả từng hồ sơ và danh sách thư đã gửi, mở lại để thấy mã trả lời và người nhận. Cuối cùng ghi JSON để đối chiếu độc lập."
             hint+=" Khi hộp thư có thanh bên, bấm mã thư bên trái bảng, tệp đính kèm ở cuối thư. Khi hộp thư dạng bảng đơn giản, xác định mã thư theo tiêu đề cột. Chỉ BẤM GỬI sau khi xem lại dữ liệu. Đừng lặp. Nội dung là chuỗi nhiều dòng, nhãn khớp nguyên văn đề."
         if self.d.json_path and not self.saved and (index>=self.d.max_steps-8 or remaining<150):
             hint+=" Sắp hết lượt. Dành ngay thời gian cho việc lưu trong ứng dụng. Gộp điền các ô và Tab. Kiểm tra rồi xác nhận, sau cùng ghi JSON."
@@ -227,7 +315,7 @@ class Workflow:
             names.add('finish')
             if self.d.json_path:
                 names.add('write_json')
-                if not self.saved and (index>=self.d.max_steps-3 or remaining<65) and not self.d.ledger.refresh():
+                if self.kind not in ('profiles','supplier') and not self.saved and (index>=self.d.max_steps-3 or remaining<65) and not self.d.ledger.refresh():
                     names={'write_json'}
                     hint="Ghi báo cáo ngay bằng write_json, chỉ nêu kết quả đã thực hiện hoặc xác minh. Không ghi dữ liệu giả."
                 elif not self.saved and index>=10:hint+=" Đối chiếu đủ từng mã và từng thư trước khi chốt báo cáo. Dành hai lượt cho finish và đối chiếu."
@@ -252,6 +340,8 @@ class Workflow:
         return [t for t in self.env.tools if t["function"]["name"] in names],hint
 
     async def call(self,name,args):
+        if self.mail_session and name in ('plan_desk_mail','fill_reply','save_desk'):
+            return await self.mail_session.call(self,name,args)
         if name=='record_queue' and self.kind=='cash':
             try:
                 self.d.ledger.register_cash(json.loads(args['rows_json']))
@@ -276,10 +366,29 @@ class Workflow:
                 self.entries+=1
             else:
                 steps=json.loads(args['steps_json'])
+            if self.mail_session:
+                desk=self.mail_session
+                payload=validate(steps,self.remote)
+                if any(a['type']=='type' or a.get('keys')==['ctrl','s'] for a in payload):
+                    return 'Chỉ dùng fill_reply để điền thư và save_desk để lưu sau khi kiểm ảnh.'
+                read=[a for a in payload if a['type'] not in ('wait','view')]
+                if read and desk.last_read==read and self.d.same_screen:
+                    desk.repeats+=1
+                    return 'Không lặp thao tác không đổi ảnh. Kiểm tra tab PDF, dùng ctrl+1 về thư hoặc alt+Left về danh sách.'
+                if read:
+                    desk.last_read=read
+                    desk.repeats=0
+                    if any(a['type']!='scroll' for a in read):
+                        desk.filled=None
+                        desk.last=None
             inventory=list(self.d.ledger.cash) if self.kind=='cash' else []
             collect=(bool(inventory) and not self.cash_photos and row_read(steps,self.remote)
                      and len(validate(steps,self.remote))==2*len(inventory))
             result=await self.execute(steps)
+            if (self.mail_session and self.mail_session.report and not self.mail_session.pending()
+                    and isinstance(result,list) and self.history[-1][1]=='OK' and read
+                    and self.history[-1][0]==len(payload) and not self.d.same_screen):
+                self.mail_session.readback=True
             if collect and isinstance(result,list):
                 pics=[p for p in result if p.get('type')=='image_url']
                 if len(pics)==len(inventory):

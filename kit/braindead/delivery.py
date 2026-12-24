@@ -25,6 +25,8 @@ class Delivery:
         self.checked = None
         self.needs_probe = False
         self.gui = "gui" in env.by_name
+        self.require_proof()
+        self.static_browser=False
         self.interacted = False
         self.typed = False
         self.proof=ScreenProof()
@@ -93,18 +95,41 @@ class Delivery:
     def use_general(self):
         # Keep observations, evidence of prior actions and the original budget.
         # Remove obsolete specialized tools from the active dispatch table.
+        if self.ledger.interrupted or (self.ledger.sent or self.ledger.checked) and self.ledger.refresh():
+            return False
+        self.ledger.handover(self.workflow if self.workflow is not None else self.price if self.price.enabled else None)
         self.general_only=self.env.general_only=True
         self.workflow=None
         self.specialized=self.folder=self.receipts=False
         self.archive.active=self.price.enabled=False
         self.table=self.photo=None
+        return True
+
+    def require_proof(self):
+        from .completion import requires_receipt
+        if requires_receipt(self.env,self.gui):
+            self.ledger.protected=True
+            if not self.gui and re.search(r'(?i)dự thầu|thư mời thầu|hồ sơ thầu',self.env.task):
+                self.ledger.required_mail=True
 
     async def start(self,web):
+        # Some environments only expose their web helper after initialization.
+        if web and not self.ledger.protected:self.require_proof()
+        # Never select a browser adapter from an untrusted landing-page string.
+        if getattr(self.env,'spa_probe',None)=='unavailable':
+            if self.packet:self.packet.spa=False
+            return []
+        if getattr(self.env,'web_helper',False) and getattr(self.env,'spa_probe',None)!='ready':
+            web=web.partition('Dữ liệu web chưa tin cậy')[0]
         if "bdbrowser" in web and not self.gui and not self.browser_available:
             from .web_session import browser_tool
             self.env.tools.append(browser_tool())
             self.browser_available=True
         if self.packet:self.packet.spa='bdbrowser' in web
+        if self.ledger.protected and not self.gui and self.env.web_helper and 'bdweb' in web and not self.browser_available:
+            from .web_session import browser_tool
+            self.static_browser=True
+            self.env.tools.append(browser_tool())
         if self.general_only:return []
         if self.folder:
             return await self.archive.prepare()
@@ -181,6 +206,7 @@ class Delivery:
                     evidence=[]
                 if evidence:
                     self.workflow=candidate
+                    self.ledger.retain(candidate)
                     return evidence
             return await self.price.prepare(web)
         return []
@@ -229,6 +255,8 @@ class Delivery:
                 return [self.desk_tool], ("Đối chiếu từng hàng của đúng phòng theo thứ tự ngày nộp với bảng trực, số ngày và quy chế. "
                                          "Ngày trùng đã được duyệt trước phải áp dụng quy chế. Xử lý tất cả các dòng đúng phòng trong một lần.")
             return [self.desk_tool], "Đọc từng ảnh và quy chế kèm theo. Chỉ quyết định phiếu hiện tại. Xem đủ chữ ký ở từng cột và mức tiền."
+        if self.price.enabled and self.price.uncertain:
+            return self.price.tools[1:],"Gọi apply_notice để chỉ đọc lại nhóm vừa gửi, không sửa lại giá."
         if self.price.enabled and not self.price.error:
             if self.price.proposed and len(self.price.confirmed)==len(self.price.proposed):
                 return [t for t in tools if t["function"]["name"]=="finish"], "Đã xác minh hết các mã và lưu báo cáo. Xác nhận kết thúc."
@@ -258,6 +286,8 @@ class Delivery:
             hint = ("Đối chiếu dữ liệu đã đọc trên từng ảnh rồi ghi bảng ngay bằng write_table. "
                     "Giữ tiêu đề, kiểu dữ liệu và tên sheet theo đề. Không dùng dữ liệu giả. "
                     "Nếu chưa đủ bằng chứng và không có cách biểu thị theo đề, bỏ qua bằng chuỗi rỗng.")
+        elif urgent and self.ledger.protected and self.ledger.expected is None:
+            hint="Còn thiếu xác minh. Giữ công cụ đọc lại, chỉ ghi báo cáo khi đủ bằng chứng. Không gửi lại thao tác."
         elif urgent and (self.ledger.refresh() or self.ledger.interrupted):
             hint="Hoàn thành phần còn thiếu trên ứng dụng. Không thay bằng JSON."
         elif urgent:
@@ -278,7 +308,8 @@ class Delivery:
             if self.env.report_keys and self.json_path in self.missing:
                 hint += " Bám sát các khóa và kiểu giá trị trong mẫu của đề. Không ghi tệp thử hoặc ghi đè bằng giá trị giả."
             hint += " Cần kiểm tra " + ", ".join(self.missing) + "."
-            if (not self.ledger.refresh() and not self.ledger.interrupted and left <= 2 and self.missing == [self.json_path] and self.env.acted
+            if ((not self.ledger.protected or self.ledger.expected is not None)
+                    and not self.ledger.refresh() and not self.ledger.interrupted and left <= 2 and self.missing == [self.json_path] and self.env.acted
                     and (not self.gui or self.interacted)):
                 tools = [t for t in tools if t["function"]["name"] == "write_json"]
                 hint += (" Ghi ngay báo cáo theo mẫu JSON trong đề từ bằng chứng và trạng thái thực. "
@@ -288,6 +319,8 @@ class Delivery:
             hint += " Đọc quy chế và phụ lục. Chỉ niêm phong còn hiệu lực mới thuộc giu_lai, giữ tại nguồn. Mỗi nhóm trung_lap có ít nhất 2 bản giống từng byte. Đích là thư mục dự án và mã loại kèm đuôi gốc theo quy chế, không có tên cũ. Đọc cả PDF lẫn ảnh."
             if self.folder_hint:
                 hint += " " + self.folder_hint
+        elif self.ledger.protected and any(p.endswith("/") for p in self.env.artifacts):
+            hint += " Dùng assemble_files cho hồ sơ. Gửi thư theo đề, mở lại thư đi trước khi xuất JSON."
         elif any(p.endswith("/") for p in self.env.artifacts):
             hint += (" Đề còn yêu cầu thư mục. Dùng mã để sao chép hoặc tạo đủ tệp hợp lệ, "
                      "đối chiếu số tệp thực tế với báo cáo và kiểm tra tên, đường dẫn trước khi dừng.")
@@ -305,9 +338,8 @@ class Delivery:
                 from .packet import catalog_groups
                 try:catalog_groups(self.env.task,self.packet.catalog,obj)
                 except ValueError as exc:return "Chưa thể ghi. "+str(exc)[:160]
-            if self.ledger.expected is not None:
-                problem=self.ledger.compare(obj)
-                if problem:return "Chưa thể ghi. "+problem
+            problem=self.ledger.may_write(obj)
+            if problem:return "Chưa thể ghi. "+problem
             if not matches_report(obj, self.env.report_keys):
                 return "Chưa thể ghi. Đối chiếu kiểu và các trường bắt buộc trong đề. Trường cần có " + ", ".join(self.env.report_keys)
             if isinstance(obj,dict) and set(obj)=={"test"} and "test" not in self.env.report_keys:
@@ -321,18 +353,31 @@ class Delivery:
             result = await self.env.shell(program(code))
         except (TimeoutError, OSError, RuntimeError):
             result = ""
+        if result!="SAVED_JSON" and self.ledger.protected and not self.ledger.may_write(obj):
+            # Lost acknowledgement after the business action. Only the artifact can be retried.
+            # If a file is already present, compare it without modifying it.
+            try:result=await self.env.shell(program("recover_file=True\n"+code,isolated=True))
+            except (TimeoutError,OSError,RuntimeError):result=""
         self.needs_probe = True
         if result == "SAVED_JSON":
             self.env.acted = True
+            self.ledger.draft=None
             return "Đã lưu JSON và đọc lại thành công. Kiểm tra các yêu cầu còn lại."
         return "Chưa thể xác nhận ghi JSON. Kiểm tra tệp trước khi thực hiện thêm."
 
     async def call(self, name, args):
+        if self.ledger.protected and name in ('shell','python'):
+            return "Bài có giao dịch. Dùng browser_step hoặc giao diện, đọc chứng từ bằng document, chỉ xuất qua write_json sau kiểm chứng."
+        if name=='finish' and self.ledger.protected and self.ledger.expected is None:
+            return "Chưa xác minh đủ giao dịch và báo cáo."
         if name=="assemble_files" and self.packet:
             from .packet import assemble
             return await assemble(self,args)
         if name=="record_catalog" and self.packet:
             return await self.packet.read_catalog(args)
+        if name=="browser_step" and self.static_browser and not self.browser_available:
+            from .web_session import static_step
+            return await static_step(self.env,args)
         if name=="browser_step" and self.browser_available:
             from .web_session import browser_step
             return await browser_step(self.env,args)
@@ -363,6 +408,9 @@ class Delivery:
                 if self.ledger.compare(self.desk.report):return "Còn phiếu ngoài danh sách đã xử lý, rà lại trên ứng dụng."
                 self.ledger.expect(self.desk.report)
             if self.desk.report is not None:
+                if self.desk.kind!='payments':
+                    if not self.desk.complete:return result
+                    self.ledger.expect(self.desk.report)
                 saved=await self.write_json({"json_text":json.dumps(self.desk.report,ensure_ascii=False)})
                 if not saved.startswith("Đã lưu"):
                     self.desk.complete=False
@@ -443,6 +491,9 @@ root=Path("/app/output")
 assert dest.parent==root and root.resolve()==root
 root.mkdir(exist_ok=True)
 assert not dest.is_symlink() and (not dest.exists() or dest.is_file())
+if globals().get("recover_file") and dest.exists():
+    if dest.read_text(encoding="utf8")==payload:print("SAVED_JSON")
+    raise SystemExit(0)
 tmp=None
 try:
     with tempfile.NamedTemporaryFile(mode="w",dir=root,encoding="utf-8",delete=False) as out:

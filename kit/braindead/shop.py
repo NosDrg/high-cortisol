@@ -687,8 +687,17 @@ class Workflow:
             if hasattr(self.d,'ledger'):self.d.ledger.plan(self.data["records"])
             if self.kind=='claims' or any(x.get("amount") or x.get("items") for x in plan.values()):
                 self.blocked=True
+                if hasattr(self.d,'ledger') and plan:self.d.ledger.dispatch_group(plan)
                 data=await self.run(plan)
-                if set(data.get('verified',[]))!=set(plan):
+                receipts=data.get('verified',[])
+                if not isinstance(receipts,list) or len(set(receipts))!=len(receipts) or not set(receipts)<=set(plan):
+                    raise ValueError('Phản hồi sai phạm vi')
+                if hasattr(self.d,'ledger') and plan:self.d.ledger.readback_group(receipts)
+                if set(receipts)!=set(plan) or data.get('problem'):
+                    if hasattr(self.d,'ledger'):
+                        self.d.ledger.interrupted=True
+                        self.d.ledger.refresh()
+                        return "Không gửi lại. Còn dòng chưa xác minh. "+self.d.ledger.hint()
                     if data.get("problem",{}).get("attempt"):
                         return "Không gửi lại. Chưa xác minh đủ. "+json.dumps(data,ensure_ascii=False)[:830]
                     self.blocked=False

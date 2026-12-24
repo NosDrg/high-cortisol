@@ -109,7 +109,7 @@ class Planner:
                 self.plan={"mode":"assisted","steps":["Đối chiếu quy định và chứng từ","Tính lại độc lập","Kiểm tra giao dịch và báo cáo"],"facts":""}
                 self.audit.update(route="assisted",local_plan=True)
                 self.pending=False
-        if (d.guided and (getattr(d.workflow,'kind',None) in ('orders','cash','voucher') or hasattr(d.workflow,'plan_it'))) or d.price.enabled:
+        if (d.guided and (getattr(d.workflow,'kind',None) in ('orders','cash','voucher','warranty','tender','match','profiles','supplier') or hasattr(d.workflow,'plan_it'))) or d.price.enabled:
             self.pending=False
             self.plan={"mode":"assisted","steps":["Lập đủ danh sách từ nguồn","Xác minh từng mã trước và sau ghi"],"facts":""}
             self.audit.update(route="assisted",local_plan=True)
@@ -140,6 +140,9 @@ class Planner:
             self.failures=self.failures+1 if self.last_error else 0
 
     def offer(self,tools,hint,index,remaining):
+        if self.d.guided and getattr(self.d.workflow,'mail_session',None):
+            # Keep the actual forms and evidence available throughout the desktop task.
+            return tools,hint
         if self.d.guided and getattr(self.d.workflow,'kind',None)=='voucher':return tools,hint
         left=self.d.max_steps-index
         packet=self.d.packet
@@ -167,7 +170,7 @@ class Planner:
             return repair,"Vẫn còn trường sai. Sửa rồi so sánh lại chính các trường này với verify_work."
         if left<=3 or remaining<60 or not tools or {name(t) for t in tools}=={"finish"}:
             return tools,hint
-        if self.pending and index>=2:
+        if self.pending and index>=2 and not (self.d.ledger.interrupted or self.d.ledger.sent or self.d.ledger.checked):
             self.d.use_general()
             self.pending=False
             self.route=None
@@ -186,7 +189,10 @@ class Planner:
                       "Đã đọc hết ảnh. Căn cứ ghi chú, ảnh và danh mục để gọi assemble_files. "
                       "files_json chỉ gồm mã loại được nộp và số thứ tự nguồn. Đối chiếu các điều kiện, cộng ngày chính xác. "
                       "json_text phải đúng các trường đề bài. Dùng tên gốc khi báo tệp trùng. Không lấy số lưu trữ làm mã.")
-            if self.d.packet.assembled and self.d.browser_available and any(name(t)=="browser_step" for t in tools):
+            if self.d.packet.assembled and self.d.ledger.draft and self.d.packet.locked:
+                return [t for t in self.env.tools if name(t) in ('browser_step','finish')],(
+                    "Hồ sơ đã lập. Chỉ đọc lại thư đi và gọi finish để kiểm tra thư gốc, người nhận và xuất JSON. Không gửi lại.")
+            if self.d.packet.assembled and (self.d.browser_available or self.d.static_browser) and any(name(t)=="browser_step" for t in tools):
                 return [t for t in tools if name(t)=="browser_step"],(
                        "Tệp đã lưu. Hoàn thành yêu cầu trên giao diện. Nếu chưa gửi, dùng browser_step mode read mở menu hộp thư, "
                        "click mã thư gốc, click Trả lời rồi inspect cùng lượt. Xem name trường và tên nút. "
@@ -210,7 +216,7 @@ class Planner:
                     "Phóng đọc cột mã loại và tên tệp bắt buộc từ bảng đã thấy. Gọi record_catalog. "
                     "Chép từng từ, giữ nguyên cả dấu gạch dưới. Mã từ bảng gốc, không tự viết tắt lại. Ghi các điều kiện vào note.")
             if self.d.packet.catalog:
-                hint+=" Phải dùng mã loại từ record_catalog cho tất cả danh sách và nội dung thư. Số lưu trữ chỉ để đối chiếu bản trùng. Ghi đủ tệp và JSON trước khi gửi."
+                hint+=" Dùng mã loại từ record_catalog. Số lưu trữ chỉ để đối chiếu bản trùng. Kiểm tệp và bản nháp trước khi gửi, đối chiếu thư đi rồi finish."
             for path,page in self.d.packet.continuations.items():
                 attempt=(path,page)
                 count=self.packet_offers.get(attempt,0)
@@ -252,10 +258,8 @@ class Planner:
                 hint+=" Đã xem hết bảng ảnh các nguồn đã gọi. Tổng hợp ghi chú và các trang cuối, đối chiếu mã trùng theo manifest. Ưu tiên tạo tệp và thư mục kết quả ngay bằng Python. Không chạy lại pdftotext hay tách ảnh đã đọc. Sau đó hoàn tất thao tác trên ứng dụng và xác minh."
         if self.d.gui and not self.d.guided:
             hint+=" Có thể dùng work_queue để gộp bấm, nhập và chụp qua giao diện. Dựa trên vị trí đang thấy, kiểm tra lại sau lưu."
-        if (self.d.guided and getattr(self.d.workflow,'kind',None)=='orders'
-                and self.failures<2 and getattr(self.d.workflow,'invalid_plans',0)<2
-                and {name(t) for t in tools}=={'review_mail'}):
-            return tools,hint+" Nếu thiếu dữ kiện, gửi data là {} để báo thiếu."
+        if self.d.guided and getattr(self.d.workflow,'kind',None)=='orders' and {name(t) for t in tools}=={'review_mail'}:
+            return tools,hint+" Không gửi {}. Đơn trong thân thư dùng tên và ĐVT để tra mã SKU. Dùng nhóm trong bảng khi không có thông báo đổi nhóm."
         if (self.d.price.enabled and getattr(self.d.price,'approved_table',None)
                 and self.failures<2 and {name(t) for t in tools}=={'apply_notice'}):
             return tools,hint
@@ -290,7 +294,10 @@ class Planner:
         rules.need(not re.search(r'(?i)(?:session=|authorization:|bearer\s|\.gui_token|api[_-]?key)',str(args)),"Bỏ thông tin xác thực")
         if mode=="assisted" and not self.route:mode="general"
         if mode=="general":
-            if self.d.ledger.interrupted or self.d.ledger.checked and self.d.ledger.refresh():
+            if self.d.guided and (getattr(self.d.workflow,'mail_session',None) or
+                                 getattr(self.d.workflow,'kind',None)=='orders'):
+                return 'Giữ kế hoạch từng thư. Sửa dữ kiện nguồn trước khi ghi.'
+            if self.d.ledger.interrupted or (self.d.ledger.checked or self.d.ledger.sent) and self.d.ledger.refresh():
                 return "Không bỏ nhóm đang ghi dở. Đọc lại từng mã trước."
             self.d.use_general()
             self.route=None

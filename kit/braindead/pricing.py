@@ -6,7 +6,7 @@ from .actions import program
 
 
 def amount(s):
-    if not re.fullmatch(r"\d[\d. ,]*\s*[đ₫]?",str(s)):
+    if not re.fullmatch(r"(?:\d{1,12}|\d{1,3}([., ])\d{3}(?:\1\d{3}){0,2})\s*[đ₫]?",str(s)):
         raise ValueError("Đơn vị tiền không hợp lệ")
     return int(re.sub(r"\D","",str(s)))
 
@@ -26,6 +26,11 @@ def plan(lines, items, margins):
         old=amount(item["giá nhập"])
         previous=amount(item["giá bán"])
         value=line["value"]
+        if isinstance(value,str):
+            value=value.strip().replace('−','-')
+            rate=re.fullmatch(r"(tăng|giảm|\+|-)\s*(\d{1,3})\s*%",value,re.I)
+            if rate:value=('+' if rate[1].casefold() in ('tăng','+') else '-')+rate[2]+'%'
+            elif '%' not in value:value=amount(value)
         if isinstance(value,str) and re.fullmatch(r"[-+]\d{1,3}%",value):
             cost,rem=divmod(old*(100+int(value[:-1])),100)
             if rem:raise ValueError("Kết quả không nguyên. Kiểm tra lại mã hoặc %.")
@@ -61,6 +66,7 @@ class Pricing:
         self.attempts=0
         self.confirmed={}
         self.proposed={}
+        self.uncertain={}
         self.tools=[
             special._tool("plan_notice","Đọc đúng các dòng trên ảnh, đối chiếu phạm vi khuyến mãi. Chỉ lập kế hoạch, chưa sửa. Mỗi dòng gồm code là mã NCC, value là số tiền nhập mới nguyên hoặc chuỗi phần trăm có dấu, promo là boolean đang khuyến mãi đúng ngày. Công cụ tính giá theo quy chế.",{"lines_json":{"type":"string","description":"Mảng JSON đầy đủ các dòng thông báo."}},["lines_json"]),
             special._tool("apply_notice","Sau khi đối chiếu kế hoạch với ảnh, sửa qua giao diện và đọc lại. Tự ghi báo cáo chỉ từ mã đã xác nhận. Lặp lại chỉ cho các mã chưa xác minh.",{"confirm":{"type":"boolean"}},["confirm"])]
@@ -71,6 +77,9 @@ class Pricing:
         if 'bdbrowser' not in web:
             from . import approved_prices
             policy=re.findall(r'/app/files/[\w/-]+\.pdf',t)
+            if len(policy)==2 and 'bdweb' in web:
+                from . import notice_grid
+                return await notice_grid.prepare(self,policy)
             return await approved_prices.prepare(self,web,policy[0]) if len(policy)==1 else []
         pdf=re.search(r'/app/files/[\w/-]+\.pdf',t)
         pic=re.search(r'/app/files/[\w/-]+\.png',t)
@@ -112,9 +121,10 @@ class Pricing:
             from . import approved_prices
             return await approved_prices.execute(self)
         if name=="plan_notice":
-            if self.confirmed:return "Đã cập nhật một phần. Giữ nguyên kế hoạch, xác minh tiếp các mã còn lại."
+            if self.confirmed or self.uncertain:return "Đã cập nhật một phần. Giữ nguyên kế hoạch, xác minh tiếp các mã còn lại."
             try:
-                lines=json.loads(args["lines_json"])
+                from .report_shape import strict_json
+                lines=strict_json(args["lines_json"])
                 if isinstance(self.promos,dict):
                     for line in lines:
                         if line.get("code") not in self.promos:
@@ -129,30 +139,64 @@ class Pricing:
         self.attempts+=1
         if not self.proposed or args.get("confirm") is not True:
             return "Chưa có kế hoạch đã xác nhận. Đối chiếu kỹ theo thông báo."
+        book=getattr(self.d,'ledger',None)
+        if book and not book.items:book.plan(self.proposed)
+        if book and self.proposed!=book.items:return "Phạm vi giá đã thay đổi. Không gửi."
         pending={k:v[:2] for k,v in self.proposed.items() if k not in self.confirmed and v[2]!="NGUNG_KINH_DOANH"}
         failure=""
         for k,v in self.proposed.items():
-            if v[2]=="NGUNG_KINH_DOANH":self.confirmed[k]=v
-        group=dict(list(pending.items())[:5])
+            if v[2]=="NGUNG_KINH_DOANH" and k not in self.confirmed:
+                self.confirmed[k]=v
+                if book:book.confirm([k])
+        reading=bool(self.uncertain)
+        group=self.uncertain.copy() if reading else dict(list(pending.items())[:5])
         if group:
+            if not reading:
+                self.recovery_used=False
+                if book:book.dispatch_group(group)
+            self.uncertain=group.copy()
+            found=[]
             try:
-                raw=await self.env._exec(program("changes="+repr(group)+"\n"+_APPLY),seconds=90)
+                raw=await self.env._exec(program("changes="+repr(group)+"\nread_only="+repr(reading)+"\n"+_APPLY),seconds=90)
                 for line in raw.splitlines():
                     if line.startswith("Đã đối chiếu "):
                         parts=line.split()
-                        if len(parts)==6 and parts[3] in group and list(map(int,parts[4:]))==group[parts[3]]:
-                            self.confirmed[parts[3]]=self.proposed[parts[3]]
-                    if line.startswith("STOP "):failure=line[:220]
-                if any(k not in self.confirmed for k in group) and not failure:
-                    failure="Chưa thấy xác nhận đọc lại."
+                        if (len(parts)!=6 or parts[3] not in group or parts[3] in found or
+                                list(map(int,parts[4:]))!=group[parts[3]]):
+                            raise ValueError("Sai xác nhận giá")
+                        found.append(parts[3])
+                    elif line.startswith("STOP "):
+                        failure=line[:220]
+                        marker=re.fullmatch(r'STOP at=([A-Za-z0-9_./-]+) \w+.*',line)
+                        ordered=list(group)
+                        if (not reading and book and marker and len(found)<len(ordered)
+                                and found==ordered[:len(found)] and marker[1]==ordered[len(found)]):
+                            # The writer stops at the first exception. No later SKU was attempted.
+                            rest=ordered[len(found)+1:]
+                            if rest:book.release_unstarted(rest)
+                            for sku in rest:self.uncertain.pop(sku)
+                        break
+                    elif line.strip():raise ValueError("Phản hồi không rõ")
+                if failure and len(found)==len(group):found=[]
             except (TimeoutError,ValueError,OSError,RuntimeError):
-                failure="Hết giờ. Lần kiểm tra sau sẽ đọc lại giá trước khi sửa."
-        if hasattr(self.d,'ledger'):
-            if not self.d.ledger.items:self.d.ledger.plan(self.proposed)
-            self.d.ledger.confirm(self.confirmed)
-            if self.confirmed and len(self.confirmed)==len(self.proposed):self.d.ledger.expect(report(self.confirmed))
+                found=[]
+                failure="Phản hồi thiếu hoặc không khớp."
+            if book:book.readback_group(found)
+            if reading and book:
+                book.recovered.update(found)
+                book.refresh()
+            for key in found:
+                self.confirmed[key]=self.proposed[key]
+                self.uncertain.pop(key)
+            if self.uncertain:
+                self.error=failure or 'Thiếu xác nhận'
+                return self.error+' Chỉ đọc lại giá các mã chưa rõ, không gửi lại. '+', '.join(self.uncertain)
         if self.confirmed and len(self.confirmed)==len(self.proposed):
-            await self.d.write_json({"json_text":json.dumps(report(self.confirmed),ensure_ascii=False)})
+            if book:book.expect(report(self.confirmed))
+            saved=await self.d.write_json({"json_text":json.dumps(report(self.confirmed),ensure_ascii=False)})
+            if isinstance(saved,str) and not saved.startswith('Đã lưu'):
+                self.enabled=False
+                return 'Đã đọc lại đủ giá. Chỉ sửa báo cáo, không gửi lại. '+saved
         self.error=failure
         left=len(self.proposed)-len(self.confirmed)
         return f"Đã kiểm tra {len(self.confirmed)}/{len(self.proposed)} mã. "+failure+(" Gọi tiếp apply_notice(confirm=true) cho phần còn lại." if left else " Đã hoàn tất. Gọi finish.")
@@ -224,7 +268,7 @@ def check(p,key):
 
 try:
     with open("/tmp/bdcatalog.json",encoding="utf8") as f:cache=json.load(f)
-    with browser() as p:
+    with browser(read_only=read_only) as p:
         for key,pair in changes.items():
             item,=[r for r in cache["items"] if r["mã hàng"]==key]
             before=tuple(_money(item[k]) for k in ("giá nhập","giá bán"))
@@ -233,6 +277,7 @@ try:
             p.goto(url,wait_until="domcontentloaded")
             actual=check(p,key)
             if actual!=tuple(pair):
+                if read_only:continue
                 if actual!=before or item["mã hàng của ncc"] not in text(p):raise ValueError("Dòng hàng đã đổi")
                 p.get_by_role("button",name="Đổi giá",exact=True).click()
                 p.locator('input[name="cost"]:visible').wait_for(state="visible")
@@ -249,5 +294,5 @@ try:
                 if check(p,key)!=tuple(pair):raise ValueError("Chưa đối chiếu sau lưu")
             print("Đã đối chiếu",key,*pair,flush=True)
 except Exception as e:
-    print("STOP",type(e).__name__,str(e).splitlines()[0][:150] if type(e)==ValueError and str(e) else "")
+    print("STOP","at="+str(globals().get('key','?')),type(e).__name__)
 """

@@ -15,7 +15,7 @@ from .prompt import system_prompt, lean_history, plan_visible
 from .delivery import Delivery
 from .generalist import Planner
 from .safety import Gate,REVIEW,DERIVE
-from .web_session import prepare_web
+from .web_session import prepare_web,recover_browser
 
 ALLOWED = frozenset("vnptai-hackathon-2026/v-"+x for x in ("swift","flash","pro"))
 
@@ -230,9 +230,25 @@ class Engine:
         web=self.gate.clean(web)
         self.planner.start(evidence)
         self.gate.begin(evidence)
+        wf=self.delivery.workflow
+        if getattr(wf,'mail_session',None) and getattr(wf,'views',None) and wf.views[0].layout(wf.kind):
+            from .desk_reader import Reader,ERRORS
+            reader=Reader(wf,self.gate.source_images[0])
+            self.trace['extra']['desk_scan']=reader.diag
+            try:
+                await reader.collect(wf.views[0])
+                wf.reader=reader
+            except ERRORS as exc:
+                # Collection is read-only. Restore the visual workflow before any write.
+                reader.diag['fallback']=str(exc)[:145] if type(exc)==ValueError else type(exc).__name__
+                try:
+                    evidence=await wf.execute([['key','ctrl+1'],['view']])
+                except ERRORS:pass
         self.trace["agent"]["tool_definitions"]=[*self.env.tools,REVIEW,DERIVE]
         self.trace["extra"]["audit"]=self.gate.stats
         self.trace["extra"]["planning"]=self.planner.audit
+        from .reviewed import try_route
+        if await try_route(self,evidence):return
         self.trace["extra"]["lifecycle"]=self.delivery.ledger.stats
         vouchers=getattr(self.delivery.workflow,'kind',None)=='voucher'
         if vouchers:self.trace['extra']['voucher']=self.delivery.workflow.info
@@ -249,6 +265,13 @@ class Engine:
         bad,stale,previous,compact_limit=0,0,None,32000
         retry_visual=False
         for index in range(self.max_steps):
+            if getattr(wf,'reader',None) and not self.gate.pending:
+                try:
+                    await wf.reader.stage(self.gate,self.planner,self.max_steps-index,self.deadline)
+                except ERRORS as exc:
+                    wf.reader.diag['stopped']=str(exc)[:145] if type(exc)==ValueError else type(exc).__name__
+                    await self.save('unverified_ui')
+                    return
             remaining=int(self.deadline-time.monotonic())
             if remaining<8:
                 await self.save("time_budget")
@@ -318,11 +341,24 @@ class Engine:
                 hint+=" Có giao dịch cần đối chiếu. Dùng một lệnh chỉ đọc mở lại trang, in đúng mã và giá trị, tuyệt đối không gửi lại."
             tools,delivery_hint=await self.delivery.prepare_turn(index,remaining)
             tools,delivery_hint=self.planner.offer(tools,delivery_hint,index,remaining)
-            if self.gate.web_needs_read and self.gate.last_submission and self.delivery.browser_available:
-                hint+=" Không gửi lại. Đọc liên kết trạng thái từ đúng trang vừa dùng, qua browser_step mode read rồi gọi finish khi có mã xác nhận. "
+            if self.delivery.ledger.protected:
+                allowed=[t for t in tools if t['function']['name'] not in ('python','shell')]
+                if not allowed:
+                    allowed=[t for t in self.env.tools if t['function']['name'] in
+                             ('browser_step','work_queue','gui','document','write_json','finish')]
+                tools=allowed
+                if not self.delivery.guided and not self.delivery.gui:
+                    hint+=" Bài có giao dịch. Dùng browser_step để thao tác rồi mở lại trang chỉ đọc. Chỉ write_json sau khi kiểm đủ, không ghi bằng mã tự do."
+            if (self.gate.web_needs_read and self.gate.last_submission
+                    and (self.delivery.browser_available or self.delivery.static_browser)):
+                hint+=" Không gửi lại. Mở trạng thái từ đúng trang vừa dùng qua browser_step mode read. "
+                draft=self.delivery.ledger.draft
+                if self.delivery.ledger.protected and not draft:
+                    hint+=" Kiểm tra các mã còn lại. Khi đã đủ mới gọi write_json để đối chiếu."
                 if self.delivery.packet and self.delivery.packet.catalog:
                     hint+=" Với thư, quay lại cùng menu hộp thư rồi click nhãn danh sách đã gửi. Danh sách có tiêu đề, mã thư trả lời, người nhận là căn cứ."
-                if self.gate.web_read and re.search(r"(?i)trả lời thư\s+gửi lúc|in reply to",self.gate.web_read):
+                if (self.gate.web_read and (draft or not self.delivery.ledger.protected)
+                        and re.search(r"(?i)trả lời thư\s+gửi lúc|in reply to",self.gate.web_read)):
                     tools=[t for t in self.env.tools if t["function"]["name"]=="finish"]
                     delivery_hint="Đã thấy danh sách đã gửi. Gọi finish để đối chiếu mã và người nhận với giao dịch trước."
             if self.gate.recompute_failures and self.delivery.guided:
@@ -466,8 +502,17 @@ class Engine:
                         result="Công cụ không nằm trong kế hoạch hiện tại."
                     else:
                         result=await self.gate.dispatch(self.planner,fn,args,self.max_steps-index,remaining)
+                        if len(calls)==1 and fn in ('review_mail','plan_stock','plan_notice'):
+                            result=await self.gate.after_plan(self.planner,fn,result,self.max_steps-index,
+                                                              self.deadline-time.monotonic())
                 result=self.gate.clean(result)
                 self.planner.observe(fn,result)
+                if not reviewing and not self.gate.web_needs_read and self.max_steps-index>=4:
+                    hint_web=await recover_browser(self.delivery,self.planner,self.trace["extra"],fn,result,
+                                                   self.deadline-time.monotonic())
+                    if hint_web:
+                        result=result+"\n"+hint_web
+                        self.trace["agent"]["tool_definitions"]=[*self.env.tools,REVIEW,DERIVE]
                 compact_result=trace_text(result)
                 bad=int(args is None or bool(re.search(r"^Exit [1-9]|Traceback|^Lỗi công cụ|^Chưa thể|^Sai công cụ|^Ngoài phạm vi|^Desktop HTTP|^Đã bỏ qua|^Công cụ hết giờ",compact_result)))
                 turn.append({"role":"tool","tool_call_id":c.id,"content":result})

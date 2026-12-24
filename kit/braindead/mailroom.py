@@ -86,6 +86,18 @@ def parse_day(value):
     raise ValueError('Ngày không hợp lệ')
 
 
+def inline_serial(mail):
+    """Only a single explicit serial from the same message can replace a scan."""
+    body=mail[-1] if isinstance(mail,(list,tuple)) and mail else mail
+    if not isinstance(body,str):return None
+    pattern=r'(?i)\b(?:số\s+)?serial(?:\s+(?:thiết bị|máy))?\s*(?:[:#=]\s*|\s+là\s+|\s+)([A-Z0-9][A-Z0-9_.-]{3,63})(?![\w-])'
+    matches={s.rstrip('.') for s in re.findall(pattern,body)
+             if any(c.isdigit() for c in s) or s.isupper()}
+    matches={s for s in matches if len(s)>=4}
+    if len(matches)>1:raise ValueError('Nhiều serial trong cùng thư, cần kiểm tra lại')
+    return next(iter(matches),None)
+
+
 def warranty(day, months, history, replace, merge, ignore_user):
     """Calendar months followed by eligible half-open repair intervals."""
     begin=parse_day(day)
@@ -112,9 +124,18 @@ def match_order(po, invoice, stock, paid, cutoff, amount):
     entries=[r for r in paid if [r[k] for k in ('mst_ban','ky_hieu','so_hoa_don')]==
              [invoice[k] for k in ('MST','KHHDon','SHDon')] and r['trang_thai']=='DA_GHI_SO'
              and parse_day(r['ngay_hach_toan'])<=parse_day(cutoff)]
-    ledger=list({row['ma_dong']:row for row in entries}.values())
+    unique={}
+    for row in entries:
+        code=row['ma_dong']
+        if not code or (code in unique and unique[code]!=row):
+            raise ValueError('Mã dòng sổ mâu thuẫn')
+        unique[code]=row
+    ledger=list(unique.values())
     balance=int(invoice['TgTTTBSo'])-sum({'CHI':1,'DAO':-1}[r['loai']]*int(r['so_tien']) for r in ledger)
     mst,sku,quantity,unit,total=po
+    if balance<0 or type(amount)!=int or amount<0 or any(
+            type(sign)!=int or sign not in (-1,1) or type(n)!=int or n<0 for sign,item,n in stock):
+        raise ValueError('Kiểm tra lại sổ phân bổ và lượng kho')
     received=sum(sign*int(n) for sign,item,n in stock if item==sku)
     if not any(item==sku for _,item,_ in stock) and stock:
         raise ValueError('Mã hàng chưa khớp phiếu kho')
@@ -148,19 +169,34 @@ def menu(*titles):
     p=w.read()
     return w.read(one(url for name,url in p.links if name.casefold() in titles))
 
+def all_rows(page):
+    if getattr(page,'next',None):return w.collect(page,require_complete=True)
+    return w.collect(page)
+
+def by_code(rows):
+    result={}
+    for key,record in rows:
+        if key in result:raise ValueError('Duplicate record')
+        result[key]=record
+    return result
+
 def messages():
     inbox=menu('thư','hộp thư','thư điện tử','email')
     records={}
-    for cells,links in w.collect(inbox):
+    for cells,links in all_rows(inbox):
         for label,url in links:
             if re.fullmatch('M-[0-9]+',label) and cells[0]==label:
                 addr=one(x for x in cells if re.fullmatch(r'[\w.+-]+@[\w.-]+',x))
+                if label in records:raise ValueError('Duplicate mail ID')
                 records[label]=dict(address=addr,subject=cells[2],url=url)
     if not records:raise ValueError('No inbox rows')
     return inbox,records
 
 def sent(inbox,key,addr):
-    return any(key in cells and addr in cells and cells[0]!=key for cells,_ in w.collect(inbox))
+    rows=[cells for cells,_ in all_rows(inbox) if cells and key in cells and cells[0]!=key]
+    if len(rows)>1 or (rows and addr.casefold() not in [s.strip().casefold() for s in rows[0]]):
+        raise ValueError('Wrong recipient or duplicate reply')
+    return bool(rows)
 
 def confirm(p,key):
     if 'Xác nhận thao tác' in p.text and key in p.text:
@@ -168,10 +204,12 @@ def confirm(p,key):
         return w.submit(p,idx,{})
     return p
 
-def reply(key,body):
+def reply(key,body,expected_address=None):
     inbox,records=messages()
     item=records[key]
     addr=item['address']
+    expected_address=expected_address or globals().get('original_addresses',{}).get(key)
+    if expected_address and addr.casefold()!=expected_address.casefold():raise ValueError('Recipient changed')
     if sent(inbox,key,addr):raise ValueError('Previous reply')
     title='Re: '+item['subject']
     for i,form in enumerate(inbox.forms):
@@ -187,7 +225,11 @@ def reply(key,body):
             else:raise ValueError('Unexpected mail control')
             content[field]=v
         if len(set(content.values()))!=4:raise ValueError('Ambiguous mail form')
-        confirm(w.submit(inbox,i,content),key)
+        globals().setdefault('attempted',{})['reply']=(key,addr)
+        try:confirm(w.submit(inbox,i,content),key)
+        except (TimeoutError,OSError,RuntimeError):
+            # The POST may have succeeded. Only reopen the outbox.
+            pass
         refreshed=w.read(inbox.url)
         if sent(refreshed,key,addr):return
         raise ValueError('Mail not verified')
@@ -195,10 +237,10 @@ def reply(key,body):
 
 def tickets():
     page=menu('phiếu yêu cầu','yêu cầu hỗ trợ','hỗ trợ')
-    return {label:(cells,url) for cells,links in w.collect(page) for label,url in links
+    return by_code((label,(cells,url)) for cells,links in all_rows(page) for label,url in links
             if re.fullmatch(re.escape(ticket_prefix)+r'\d+',label) and cells[0]==label and
             re.search('yêu cầu kiểm tra bảo hành', ' '.join(cells),re.I) and
-            not re.search('không phải|không yêu cầu',' '.join(cells),re.I)}
+            not re.search('không phải|không yêu cầu',' '.join(cells),re.I))
 
 def state(p,key):
     from html.parser import HTMLParser
@@ -218,10 +260,16 @@ def state(p,key):
     m=re.search(r'(?:Trạng thái|Tình trạng|\bTT)\s*:?\s*(Đã đóng|Đóng\b|DO\b|Mở|MP\b|Đã giao|Đang giao|Đã hủy|Mới|Chờ duyệt|Đã duyệt|Từ chối)',p.text)
     return m[1] if m else ''
 
-def close_ticket(key):
+def open_ticket(key,msg):
     cells,url=tickets()[key]
     p=w.read(url)
-    if state(p,key) not in ('Mở','MP'):raise ValueError('Not open')
+    if not re.search(r'(?<![\w-])'+re.escape(key)+r'(?![\w-])',p.text) or state(p,key) not in ('Mở','MP'):
+        raise ValueError('Wrong ticket or not open')
+    if set(re.findall(r'\bM-\d+\b',p.text))!={msg}:raise ValueError('Ticket message changed')
+    return p,url
+
+def close_ticket(key,msg):
+    p,url=open_ticket(key,msg)
     for i,f in enumerate(p.forms):
         if f['method']!='POST':continue
         field='TT['+key+']'
@@ -230,21 +278,25 @@ def close_ticket(key):
         elif f['action'].endswith('/close') and 'Đóng yêu cầu' in p.text:
             content={}
         else:continue
-        confirm(w.submit(p,i,content),key)
-        if state(w.read(url),key) not in ('Đã đóng','Đóng','DO'):
+        attempted['close']=(key,msg)
+        try:confirm(w.submit(p,i,content),key)
+        except (TimeoutError,OSError,RuntimeError):pass
+        after=w.read(url)
+        if not re.search(r'(?<![\w-])'+re.escape(key)+r'(?![\w-])',after.text) or state(after,key) not in ('Đã đóng','Đóng','DO'):
             updated=tickets().get(key,([],None))[0]
             if not any(x in ('Đã đóng','Đóng','DO') for x in updated):raise ValueError('Close not verified')
         return
     raise ValueError('No close control')
 
 def vouchers(dept):
-    return {k:(cells,url) for cells,links in w.collect(menu('phiếu chi')) for k,url in links
-            if re.fullmatch(r'PC-\d+',k) and cells[0]==k and dept in cells and 'Chờ duyệt' in cells}
+    return by_code((k,(cells,url)) for cells,links in all_rows(menu('phiếu chi')) for k,url in links
+            if re.fullmatch(r'PC-\d+',k) and cells[0]==k and dept in cells and 'Chờ duyệt' in cells)
 
 def decide(dept,key,reason):
     cells,url=vouchers(dept)[key]
     p=w.read(url)
-    if key not in p.text or dept not in p.text or state(p,key)!='Chờ duyệt':
+    if (not re.search(r'(?<![\w-])'+re.escape(key)+r'(?![\w-])',p.text)
+            or dept not in p.text or state(p,key)!='Chờ duyệt'):
         raise ValueError('Changed voucher')
     for i,form in enumerate(p.forms):
         if form['method']!='POST':continue
@@ -254,14 +306,35 @@ def decide(dept,key,reason):
         elif not reason and not visible and form['action'].endswith(('/duyet','/approve')):
             content={}
         else:continue
-        confirm(w.submit(p,i,content),key)
+        attempted['decision']=(dept,key,reason)
+        try:confirm(w.submit(p,i,content),key)
+        except (TimeoutError,OSError,RuntimeError):pass
         after=w.read(url)
         status='Từ chối' if reason else 'Đã duyệt'
-        if state(after,key)==status and (not reason or reason in after.text):return
-        rows=w.collect(menu('phiếu chi'))
-        if any(c[0]==key and status in c and (not reason or reason in c) for c,_ in rows):return
+        if (re.search(r'(?<![\w-])'+re.escape(key)+r'(?![\w-])',after.text) and dept in after.text and
+                state(after,key)==status and (not reason or re.search(r'\b'+re.escape(reason)+r'\b',after.text))):return
+        rows=all_rows(menu('phiếu chi'))
+        if any(c and c[0]==key and dept in c and status in c and (not reason or reason in c) for c,_ in rows):return
         raise ValueError('Decision not verified')
     raise ValueError('No voucher form')
+
+attempted={}
+def check_effect(stage,proof):
+    if stage=='reply':
+        msg,addr=proof
+        inbox,original=messages()
+        return original[msg]['address'].casefold()==addr.casefold() and sent(inbox,msg,addr)
+    if stage=='close':
+        key,msg=proof
+        page=w.read(tickets()[key][1])
+        return (set(re.findall(r'\bM-\d+\b',page.text))=={msg} and
+                re.search(r'(?<![\w-])'+re.escape(key)+r'(?![\w-])',page.text) and state(page,key) in ('DO','Đóng','Đã đóng'))
+    if stage=='decision':
+        dept,key,reason=proof
+        rows=[c for c,_ in all_rows(menu('phiếu chi')) if c and c[0]==key and dept in c]
+        return (len(rows)==1 and ('Từ chối' if reason else 'Đã duyệt') in rows[0]
+                and (not reason or reason in rows[0]))
+    return False
 '''
 
 _READ=r'''
@@ -317,7 +390,7 @@ if mode=='tender':
         if p.is_file() and not p.is_symlink():
             out['docs'][p.name]=hashlib.sha256(p.read_bytes()).hexdigest()
             evidence(p,p.name)
-if mode=='match':
+if mode=='match' and not spa:
     for key,(cells,url) in vouchers(dept).items():
         ref=one(re.findall(r'\bPO-\d+', ' '.join(cells)))
         amount=one(int(re.sub(r'\D','',s)) for s in cells if re.fullmatch(r'[\d., ]+\s*[đ₫]',s))
@@ -325,7 +398,7 @@ if mode=='match':
         po=Path('/app/files/don_mua')/(ref+'.pdf')
         if not po.is_file() or po.resolve()!=po:raise ValueError('PO')
         evidence(po,po.name)
-    for cells,links in w.collect(menu('chứng từ kho','phiếu kho')):
+    for cells,links in all_rows(menu('chứng từ kho','phiếu kho')):
         if not links:continue
         page=w.read(links[0][1])
         refs=set(re.findall(r'\bPO-\d+',page.text))
@@ -335,7 +408,7 @@ if mode=='match':
         for row,_ in page.rows:
             if len(row)>=4 and row[-1].isdigit():
                 out['stock'].setdefault(one(refs),[]).append([sign,row[0],int(row[-1])])
-if mode=='warranty':
+if mode=='warranty' and not spa:
     for key,(cells,url) in tickets().items():
         ticket=w.read(url)
         status=state(ticket,key)
@@ -358,9 +431,14 @@ if not spa:
         if mode=='warranty' and key not in {v[0] for v in out['requests'].values()}:continue
         detail=w.read(item['url'])
         out['mail'][key]=[item['subject'],detail.text[:2150]]
+        out.setdefault('addresses',{})[key]=item['address']
         for lbl,url in set(detail.links):
             if re.search(r'\.(?:pdf|csv|png|jpg|jpeg|xml|txt|xlsx)$',lbl,re.I):
+                if mode=='orders':out['attachments']=True
                 file_from_message(lbl,w.download(url),key)
+elif mode!='orders':
+    with browser(read_only=True) as page:
+        read_sources()
 else:
     from bdbrowser import browser,table,text
     from urllib.parse import urlsplit
@@ -404,27 +482,55 @@ print(json.dumps(out,ensure_ascii=False,default=str))
 '''
 
 _SAVE=r'''
-def tender():
+def tender(verify_only=False):
     root=Path('/app/ho_so')
     dest=Path('/app/output/ho_so_du_thau')
-    if dest.resolve()!=dest or dest.exists() and any(dest.iterdir()):raise ValueError('Destination not empty')
-    dest.mkdir(parents=True,exist_ok=True)
+    if dest.resolve()!=dest:raise ValueError('Destination scope')
+    if verify_only:
+        if not dest.is_dir():raise ValueError('Missing dossier')
+    else:
+        if dest.exists() and any(dest.iterdir()):raise ValueError('Destination not empty')
+        dest.mkdir(parents=True,exist_ok=True)
     for filename,(source,digest) in copies.items():
         p=root/source
         target=dest/filename
         if p.resolve()!=p or p.parent!=root or target.parent!=dest or target.is_symlink():raise ValueError('File scope')
         if hashlib.sha256(p.read_bytes()).hexdigest()!=digest:raise ValueError('Changed source')
-        shutil.copyfile(p,target)
+        if not verify_only:shutil.copyfile(p,target)
         if target.read_bytes()!=p.read_bytes():raise ValueError('Copy mismatch')
-if mode=='tender':tender()
+    if set(copies)!={p.name for p in dest.iterdir()}:raise ValueError('Extra or missing files')
+def effect(stage,fn,*params):
+    global pending
+    pending=None
+    receipts=globals().get('attempted',{})
+    receipts.clear()
+    try:fn(*params)
+    except Exception:
+        if stage not in receipts:raise
+        pending=stage
+        if not check_effect(stage,receipts[stage]):raise
+        pending=None
+
+if mode=='tender':tender(bool(globals().get('resume_stage')))
 for key,msg,body,action in batch:
+    pending=None
     try:
-        if mode=='match':decide(dept,key,action)
-        if mode=='warranty' and action:close_ticket(key)
-        if body:reply(msg,body)
+        resume=globals().get('resume_stage')
+        if resume:
+            if not check_effect(resume,prior_proof):raise ValueError('Unverified action')
+            if mode=='match' and resume=='reply' and not check_effect('decision',(dept,key,action)):
+                raise ValueError('Decision changed')
+            if resume=='close' and not check_effect('reply',(msg,prior_address)):
+                raise ValueError('Reply changed')
+            resume_stage=None
+        if mode=='match' and not resume:effect('decision',decide,dept,key,action)
+        if mode=='warranty' and resume!='close':open_ticket(key,msg)
+        if body and resume not in ('reply','close'):effect('reply',reply,msg,body)
+        if mode=='warranty' and action and resume!='close':effect('close',close_ticket,key,msg)
+        if mode=='warranty' and not action:open_ticket(key,msg)
         print('VERIFIED '+key,flush=True)
     except Exception as e:
-        print('STOP '+type(e).__name__+' '+(str(e)[:48] if type(e)==ValueError else ''),flush=True)
+        print('STOP '+key+' '+(pending or 'unknown')+' '+type(e).__name__,flush=True)
         break
 '''
 
@@ -524,6 +630,7 @@ class Workflow:
         self.batch=[]
         self.serials={}
         self.invalid_plans=0
+        self.inline=None
         self.sales=None
         self.rejected_orders=set()
         self.order_repeats=0
@@ -534,8 +641,9 @@ class Workflow:
 
     async def prepare(self,web):
         if not self.kind or not web:return []
-        spa='bdbrowser' in web
-        if spa and self.kind!='orders':return []
+        self.active=False
+        spa=self.spa='bdbrowser' in web
+        self.dynamic=spa and self.kind in ('match','tender','warranty')
         if self.kind=='match':
             self.dept=pending_department(self.env.task)
             if not self.dept:return []
@@ -543,8 +651,11 @@ class Workflow:
             self.config=f'mode={self.kind!r}\nspa={spa!r}\ndept={self.dept!r}\n'
             if self.contract:
                 self.config+=f'workbook={self.contract.workbook!r}\nticket_prefix={self.contract.prefix!r}\n'
-            raw=await self.env._exec(actions.program(self.config+_COMMON+_READ),seconds=88)
+            from .mail_spa import DRIVER
+            raw=await self.env._exec(actions.program(self.config+_COMMON+(DRIVER if self.dynamic else '')+_READ),seconds=88)
             data=self.data=json.loads(raw)
+            if self.dynamic and (not data.get('mail') or not data.get('addresses') or
+                                   set(data['mail'])!=set(data['addresses'])):return []
             notes=data['notes']
             self.images=data['images']
             if self.kind=='orders':
@@ -565,6 +676,7 @@ class Workflow:
                 header+=json.dumps(notes,ensure_ascii=False)+'\nChính sách bổ sung'
                 evidence=[text(header),*await self.views(policy),*evidence]
             else:
+                if self.kind=='tender' and (not data.get('docs') or not data.get('mail')):return []
                 if self.kind=='match':
                     if not data.get('vouchers') or not data['invoices'] or not data['stock']:return []
                     header+=json.dumps({k:data[k] for k in ['vouchers','invoices','stock','paid']},ensure_ascii=False)
@@ -577,6 +689,12 @@ class Workflow:
                 if not data['mail'] or not {'Khách hàng','Bảng giá hiện hành'}<=set(dict(notes)):
                     return evidence
                 self.today=parse_day(re.search(r'\d{2}/\d{2}/\d{4}',self.env.task)[0])
+                if not spa:
+                    from .sales import inline_request
+                    self.inline=inline_request(data,self.today)
+                    if self.inline:
+                        evidence.append(text('Bản nháp trích từ đơn trong thân thư, chưa ghi. Đối chiếu với thư và bảng giá. '+
+                                             json.dumps(self.inline,ensure_ascii=False)))
             self.env.tools.append(self.tool)
             self.active=True
             return evidence
@@ -609,8 +727,10 @@ class Workflow:
             scans=[]
             if status in ('Đã giao','DG') and day:
                 scans=[v for v in self.images if v[0]==mail]
-                if not scans:raise ValueError("Thiếu ảnh nguồn cho phiếu")
                 serial=self.serials[key]
+                literal=inline_serial(self.data['mail'][mail])
+                if literal and literal!=serial:raise ValueError("Serial khác nội dung thư")
+                if not scans and not literal:raise ValueError("Thiếu serial trong thư và thiếu ảnh nguồn")
                 data.update(so_thang=self.months[sku],serial_can_so_lai=serial,
                             lich_su=[r for r in self.data['LichSuSua'] if r[0]==serial])
             out.extend([text(json.dumps(data,ensure_ascii=False)),*await self.views(scans)])
@@ -636,6 +756,9 @@ class Workflow:
             return [self.tool],('Đã lập phương án, chưa tạo đơn hay thư. So đúng từng khách và thư cuối. '
                     'Gửi data là {"confirm":true} để thực hiện và đọc lại. Nếu cần sửa, gửi lại toàn bộ phương án trước khi ghi.')
         if self.kind=='orders':
+            if self.inline and not self.rejected_orders:
+                return [self.tool],('Đối chiếu từng dòng trên thư với bản nháp. Nếu khớp, gọi review_mail với data là '
+                                    '{"request_review":true} để tính giá và kiểm duyệt độc lập. Không tạo riêng phần đầu đơn.')
             hint=('Gọi review_mail. data là một object JSON duy nhất {"request_review":true,"stop":["mã hàng ngừng bán theo thông báo"],"requests":{"KH-...":'
                   '{"mail":"M-... thư mới nhất của khách","create":true,"group":"Lẻ hoặc Đại lý hoặc Dự án",'
                   '"lines":{"SKU":số_lượng_gốc},"quoted":{"SKU":đơn_giá_khách_ghi},"pdf":"DDH-...","appendix":"PL-....csv"}}}. '
@@ -652,7 +775,7 @@ class Workflow:
                   '[MST chuỗi có số 0 đầu, SKU chuỗi, số lượng, đơn giá, tổng tiền]. Chỉ dùng dòng áp dụng. '
                   'Không dùng số trên hóa đơn XML thay giá trị Đơn mua. Công cụ tự đối chiếu, tính sổ, quyết định và lập thư theo quy chế.')
         elif self.kind=='warranty':
-            hint=('Đọc serial trên dòng dấu tích của đúng nhóm '+str(self.current)+'. '
+            hint=('Đọc serial ghi trong thân thư hoặc trên dòng dấu tích của tem thiết bị đúng nhóm '+str(self.current)+'. '
                   'Chỉ gửi các mã của nhóm hiện tại, không thêm mã của nhóm đã đọc. Gửi data là object JSON {"serials":{"mã yêu cầu hiển thị":"serial đọc từ tem",...},"replace":true,"merge":true,"ignore_user":true}. '
                   'Chỉ dùng serial null cho đơn chưa giao hoặc hủy. Các cờ lần lượt là chính sách đặt lại hạn khi đổi mới, hợp nhất thời gian sửa, '
                   'bỏ sửa chữa Không gia hạn. Áp dụng chính sách bổ sung, công cụ tự tính hạn và xử lý toàn bộ sau khi đọc đủ.')
@@ -672,6 +795,8 @@ class Workflow:
         plan=[]
         for key,(ref,amount) in data['vouchers'].items():
             invoice=data['invoices'][ref]
+            if invoice.get('SoPO',ref)!=ref or (data.get('mail') is not None and invoice['message'] not in data['mail']):
+                raise ValueError('Hóa đơn và thư gốc không khớp đơn mua')
             result=match_order(rows[ref],invoice,data['stock'].get(ref,[]),data['paid'],cutoff,amount)
             self.reports[key]=result
             self.bills[key]=invoice['SHDon']
@@ -691,20 +816,27 @@ class Workflow:
         groups=row['duplicates']
         if not isinstance(valid,dict) or not all(isinstance(v,list) for v in [expired,missing,groups]):
             raise ValueError('Sai cấu trúc')
+        if len(expired)!=len(set(expired)) or len(missing)!=len(set(missing)):
+            raise ValueError('Lặp mã loại')
         if set(missing)&set(valid) or not set(expired)<=set(missing) or not all(
                 re.fullmatch(r'[A-Z0-9_-]{2,18}',key) for key in [*valid,*expired,*missing]):
             raise ValueError('Kiểm tra lại các mã loại đủ và thiếu')
         if not valid and not missing:raise ValueError('Chưa có dữ liệu')
         copies={}
         for key,(src,dest) in valid.items():
-            if not re.fullmatch(r'[\w -][\w .()-]*\.pdf',dest,re.I) or dest in copies or src not in d['docs']:
+            if not re.fullmatch(r'[\w -][\w .()-]*\.pdf',dest,re.I) or dest.casefold() in {n.casefold() for n in copies} or src not in d['docs']:
                 raise ValueError('Sai tên tệp')
             copies[dest]=(src,d['docs'][src])
         if len({digest for _,digest in copies.values()})!=len(copies):
             raise ValueError('Không chép trùng')
+        by_digest={}
+        for source,digest in d['docs'].items():by_digest.setdefault(digest,set()).add(source)
+        duplicates={frozenset(names) for names in by_digest.values() if len(names)>1}
         for group in groups:
-            if not isinstance(group,list) or len(set(group))<2 or not set(group)<=set(d['docs']):
+            if not isinstance(group,list) or len(set(group))!=len(group) or len(group)<2 or not set(group)<=set(d['docs']):
                 raise ValueError('Sai nhóm trùng')
+        if len(groups)!=len(duplicates) or {frozenset(group) for group in groups}!=duplicates:
+            raise ValueError('Danh sách trùng phải khớp nội dung tệp nguồn')
         self.copies=copies
         self.reports={'hop_le':sorted(valid),'het_han':sorted(expired),'trung_lap':groups}
         body=f"Số tài liệu hợp lệ: {len(valid)}\nTài liệu hết hạn hoặc thiếu: "+(', '.join(missing) or 'Không')
@@ -718,6 +850,10 @@ class Workflow:
         if self.serials and self.flags!=flags:raise ValueError('Đối chiếu lại chính sách áp dụng chung')
         for key,value in serials.items():
             msg,status,day,sku=self.data['requests'][key]
+            if status in ('Đã giao','DG') and day:
+                literal=inline_serial(self.data['mail'][msg])
+                if literal and literal!=value:raise ValueError('Serial không khớp thư '+msg)
+            elif value is not None:raise ValueError('Chỉ lấy serial của đơn đã giao')
             if status in ('Đã giao','DG') and day and (not isinstance(value,str) or
                     not re.fullmatch(r'[A-Za-z0-9_.-]{4,64}',value)):
                 raise ValueError('Chưa rõ serial')
@@ -744,6 +880,22 @@ class Workflow:
         self.batch=plan
         return None
 
+    def discard_unsent(self):
+        """A verifier may reject a proposal. Never undo transport reservations."""
+        book=getattr(self.d,'ledger',None)
+        if (self.kind not in ('tender','match','warranty') or self.verified or not self.batch
+                or self.done or self.blocked or (book and (book.sent or book.checked or book.interrupted))):
+            return False
+        self.batch=[]
+        self.reports={}
+        self.copies={}
+        if self.kind=='warranty':
+            self.todo=list(self.data['requests'])
+            self.current=self.todo[:4]
+            self.serials={}
+        if book:book.plan({})
+        return True
+
     def report(self):
         if self.kind=='tender':return self.reports
         ordered={k:v for k,v in self.reports.items() if k in self.verified}
@@ -752,8 +904,14 @@ class Workflow:
 
     async def apply(self):
         current=self.batch[:8]
+        book=getattr(self.d,'ledger',None)
+        if self.blocked or self.done or not current:return 'Không gửi lại thao tác.'
+        if book:
+            if not book.items or any(book.items.get(k)!=msg for k,msg,*_ in current):
+                raise ValueError('Phạm vi thư đã thay đổi')
+            book.dispatch_group(k for k,*_ in current)
         self.blocked=True
-        code=self.config+f'batch={current!r}\ncopies={self.copies!r}\n'+_COMMON+_SAVE
+        code=self.writer(current)
         try:
             result=await self.env._exec(actions.program(code),seconds=85)
         except (TimeoutError,OSError,RuntimeError):
@@ -761,17 +919,40 @@ class Workflow:
                 self.d.ledger.interrupted=True
                 self.d.ledger.refresh()
             return 'Chưa xác minh kết quả. Không lặp thao tác.'
-        verified=[line.split()[1] for line in result.splitlines() if re.fullmatch(r'VERIFIED [A-Z][A-Z0-9]*-\d+',line)]
+        lines=result.strip().splitlines()
+        stopped=bool(lines and lines[-1].startswith('STOP '))
+        records=lines[:-1] if stopped else lines
+        if any(not re.fullmatch(r'VERIFIED [A-Z][A-Z0-9]*-\d+',s) for s in records) or (stopped and len(records)>=len(current)):
+            return 'Không xác minh được phản hồi, không gửi lại.'
+        verified=[line.split()[1] for line in records]
         if verified!=[v[0] for v in current[:len(verified)]]:return 'Không xác minh được thứ tự'
+        if stopped and book:
+            tail=current[len(verified):]
+            key,msg,body,action=tail[0]
+            marker=re.fullmatch(r'STOP ([A-Z][A-Z0-9]*-\d+) (decision|reply|close|unknown) \w+',lines[-1])
+            if marker and marker[1]==key:
+                # The adapter stopped on this row. Later rows have never been touched.
+                rest=[v[0] for v in tail[1:]]
+                if rest:book.release_unstarted(rest)
+                stage=marker[2]
+                addr=self.data.get('addresses',{}).get(msg)
+                valid=(stage=='decision' and self.kind=='match' or stage=='reply' and body and addr
+                       or stage=='close' and self.kind=='warranty' and action and addr)
+                if valid:
+                    proof={'decision':(self.dept,key,action),'reply':(msg,addr),'close':(key,msg)}[stage]
+                    # Read back the ambiguous effect. The script never repeats that effect.
+                    repair=self.writer([tail[0]],stage,proof,addr)
+                    try:recheck=await self.env._exec(actions.program(repair),seconds=38)
+                    except (TimeoutError,OSError,RuntimeError):recheck=''
+                    if recheck.strip()=='VERIFIED '+key:
+                        verified.append(key)
+                        book.recovered.add(key)
+                        current=current[:len(verified)]
         self.verified.update(verified)
-        if hasattr(self.d,'ledger') and self.d.ledger.items:
-            self.d.ledger.confirm(verified)
-            if len(verified)!=len(current):
-                self.d.ledger.interrupted=True
-                self.d.ledger.refresh()
-            elif not self.d.ledger.refresh():
-                self.d.ledger.expect(self.report())
-        if self.verified and len(verified)==len(self.batch):
+        if book:
+            book.readback_group(verified)
+            if not book.refresh() and not book.interrupted:book.expect(self.report())
+        if self.verified and len(verified)==len(self.batch) and (not book or not book.refresh() and not book.interrupted):
             saved=await self.d.write_json({'json_text':json.dumps(self.report(),ensure_ascii=False)})
             if not saved.startswith('Đã lưu'):return 'Không xác nhận được tệp. Không gửi lại.'
         if len(verified)!=len(current):
@@ -780,7 +961,17 @@ class Workflow:
         self.batch=self.batch[len(current):]
         self.blocked=False
         self.done=not self.batch
-        return f'Đã đối chiếu {len(self.verified)} dòng và ghi báo cáo. Còn {len(self.batch)}.'
+        return f'Đã đối chiếu {len(self.verified)} dòng. '+('Đã ghi báo cáo.' if self.done else f'Còn {len(self.batch)} dòng, chưa ghi báo cáo.')
+
+    def writer(self,rows,stage=None,proof=None,address=None):
+        context=dict(batch=rows,copies=self.copies,resume_stage=stage,prior_proof=proof,prior_address=address,
+                     original_vouchers=getattr(self,'data',{}).get('vouchers',{}),
+                     original_addresses=getattr(self,'data',{}).get('addresses',{}))
+        head=self.config+''.join(k+'='+repr(v)+'\n' for k,v in context.items())
+        if getattr(self,'dynamic',False):
+            from .mail_spa import wrap_write
+            return head+_COMMON+wrap_write(_SAVE)
+        return head+_COMMON+_SAVE
 
     async def call(self,name,args):
         if not self.active or name!='review_mail':return None
@@ -803,7 +994,15 @@ class Workflow:
                     return await sales.apply(self,_COMMON)
                 self.sales=None
                 self.reconciliation={}
+                if self.inline and not self.rejected_orders and set(payload)<={'request_review'}:
+                    payload=self.inline
+                if not isinstance(payload.get('requests'),dict) or not payload['requests'] or not isinstance(payload.get('stop'),list):
+                    raise ValueError('Cần stop là mảng và requests đầy đủ từng KH, mail, create, lines theo SKU.')
                 proposed=sales_plan(self.data,payload,self.today,'gửi thư trả lời' in self.env.task,self.reconciliation)
+                if self.inline and not self.rejected_orders and payload is not self.inline:
+                    reference=sales_plan(self.data,self.inline,self.today,'gửi thư trả lời' in self.env.task)
+                    if sales.signature(proposed)!=sales.signature(reference):
+                        raise ValueError('Phương án khác dòng hàng hoặc nhóm giá từ thư. Đối chiếu lại bản nháp.')
                 if sales.signature(proposed) in self.rejected_orders:
                     self.order_repeats+=1
                     return 'Phương án trùng lần bị bác. Sửa trường mâu thuẫn từ chứng từ gốc, không lặp xác nhận.'
@@ -811,9 +1010,10 @@ class Workflow:
                 self.d.ledger.plan(sales.jobs(proposed))
                 self.sales=proposed
                 return 'Kế hoạch chưa thực hiện, chưa ghi tệp. '+json.dumps(proposed,ensure_ascii=False)
-            payload=json.loads(args['data'])
+            from .report_shape import strict_json
+            payload=strict_json(args['data'])
             if self.batch:
-                if payload.get('confirm') is not True:return 'Cần kiểm tra và xác nhận'
+                if set(payload)!={'confirm'} or payload['confirm'] is not True:return 'Cần kiểm tra và xác nhận'
                 return await self.apply()
             if self.kind=='match':self.plan_match(payload)
             elif self.kind=='tender':self.plan_tender(payload)
@@ -826,7 +1026,7 @@ class Workflow:
         except (KeyError,ValueError,TypeError,IndexError,AttributeError,RuntimeError,TimeoutError,OSError) as e:
             if self.kind=='orders':
                 self.invalid_plans+=1
-                if self.invalid_plans>=3:self.active=False
+                if self.invalid_plans>=3 and not self.inline:self.active=False
             return 'Cần kiểm tra lại dữ kiện, định dạng. '+(str(e)[:90] if isinstance(e,ValueError) else type(e).__name__)
 
 
@@ -900,7 +1100,8 @@ def sales_plan(data,requested,today,requires_mail,proof=None):
     for key,item in requested['requests'].items():
         company,customer,address,oldgroup=clients[key][:4]
         message=item['mail']
-        if message not in data['mail'] or address.casefold() not in str(data['mail'][message]).casefold():
+        if message not in data['mail'] or address.casefold() not in re.findall(
+                r'[\w.+-]+@[\w.-]+',str(data['mail'][message]).casefold()):
             raise ValueError('Mã thư không khớp email khách')
         group=item.get('group') or oldgroup
         col={'Lẻ':3,'Đại lý':4,'Dự án':5}[group]
@@ -922,7 +1123,7 @@ def sales_plan(data,requested,today,requires_mail,proof=None):
             if checked!=incoming:raise ValueError('Hai phép tính số lượng giao không khớp')
             if proof is not None:proof[key]=dict(don_goc=number,tep=appendix,den_ngay=str(today),kho=steps,tong=checked)
         if item['create']:rejected.update(set(incoming)&unavailable)
-        lines=[[sku,qty,prices[sku][col]] for sku,qty in incoming.items() if sku not in unavailable]
+        lines=[[sku,qty,prices[sku][col]] for sku,qty in incoming.items() if sku not in unavailable and qty>0]
         total=sum(qty*price for _,qty,price in lines)
         plan[key]=dict(customer=customer,address=address,mail=message,group=group,
                        create=item['create'] and bool(lines),lines=lines,total=total,

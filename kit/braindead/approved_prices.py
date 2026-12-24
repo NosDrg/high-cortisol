@@ -9,13 +9,16 @@ def table(task):
     if 'đã chốt giá nhập mới và giá bán mới' not in task.casefold():return {}
     lines=[s.strip() for s in task.splitlines() if '|' in s]
     cells=lambda s:[c.strip() for c in s.strip('|').split('|')]
-    if not 3<=len(lines)<=22 or [s.casefold() for s in cells(lines[0])]!=heading:return {}
+    if not 3<=len(lines)<=22:return {}
+    aliases={'sku':'mã hàng','mã sp':'mã hàng','tên sản phẩm':'tên hàng','giá vốn mới':'giá nhập mới'}
+    labels=[aliases.get(s.casefold(),s.casefold()) for s in cells(lines[0])]
+    if len(labels)!=len(heading) or set(labels)!=set(heading):return {}
     if len(cells(lines[1]))!=4 or any(not re.fullmatch(':?-{3,}:?',s) for s in cells(lines[1])):return {}
     plan={}
     for source in lines[2:]:
         row=cells(source)
         if len(row)!=4:return {}
-        sku,name,*prices=row
+        sku,name,*prices=[row[labels.index(k)] for k in heading]
         if sku in plan or not name or not re.fullmatch(r'[A-Z][A-Z0-9-]{1,34}',sku):return {}
         if not all(re.fullmatch(r'[1-9]\d{0,11}|[1-9]\d{0,2}(?:\.\d{3}){1,3}',v) for v in prices):return {}
         plan[sku]=[name,*(int(v.replace('.','')) for v in prices)]
@@ -47,7 +50,9 @@ def locate(plan):
     labels={'hàng hóa','danh mục hàng hóa'}
     url,=set(url for label,url in home.links if label.strip().casefold() in labels)
     links={}
-    for cells,anchors in collect(url):
+    page=read(url)
+    rows=collect(page,limit=120,require_complete=True) if page.next else page.rows
+    for cells,anchors in rows:
         for label,href in anchors:
             if label not in plan:continue
             if label in links or plan[label][0] not in cells:raise ValueError('duplicate or wrong product')
@@ -57,11 +62,11 @@ def locate(plan):
 
 def detail(url,sku):
     p=read(url)
-    fields=['GN['+sku+']','GB['+sku+']']
-    forms=[i for i,f in enumerate(p.forms) if f['method']=='POST' and
-           sorted(n for n,t in f['fields'] if t!='hidden')==sorted(fields)]
-    index,=forms
-    if sku not in p.text or plan[sku][0] not in p.text or 'giá nhập' not in p.text.lower() or 'giá bán' not in p.text.lower():
+    pairs=[['GN['+sku+']','GB['+sku+']'],['cost','price'],['gia_nhap','gia_ban']]
+    forms=[(i,pair) for i,f in enumerate(p.forms) for pair in pairs if f['method']=='POST' and
+           sorted(n for n,t in f['fields'] if t not in ('hidden','submit','button'))==sorted(pair)]
+    (index,fields),=forms
+    if not re.search(r'(?<![\w-])'+re.escape(sku)+r'(?![\w-])',p.text) or plan[sku][0] not in p.text or 'giá nhập' not in p.text.lower() or 'giá bán' not in p.text.lower():
         raise ValueError('detail mismatch')
     reader=Values(fields)
     reader.feed(p.html)
@@ -79,7 +84,8 @@ else:
     for sku,(_,cost,sale) in plan.items():
         p,idx,fields,pair=detail(links[sku],sku)
         if pair!=expected[sku]:raise ValueError('concurrent change')
-        submit(p,idx,dict(zip(fields,[str(cost),str(sale)])))
+        try:submit(p,idx,dict(zip(fields,[str(cost),str(sale)])))
+        except (OSError,TimeoutError,RuntimeError):pass
         if detail(links[sku],sku)[-1]!=[cost,sale]:raise ValueError('readback')
         done.append(sku)
         print('VERIFIED '+sku,flush=True)
@@ -122,17 +128,22 @@ async def execute(price):
     from .pricing import report
     book=price.d.ledger
     if book.interrupted or book.checked:return 'Không gửi lại. Kiểm tra giá đã lưu.'
-    book.interrupted=True
-    book.refresh()
+    if not price.proposed or book.items!=price.proposed:return 'Phương án giá thay đổi. Chưa gửi.'
+    book.dispatch_group(price.proposed)
     try:
-        raw=await price.env._exec(script(price.approved_table,price.before),seconds=88)
+        if getattr(price,'grid',None):
+            from . import notice_grid
+            command=notice_grid.script(price,True)
+        else:command=script(price.approved_table,price.before)
+        raw=await price.env._exec(command,seconds=88)
         lines=raw.splitlines()
         codes=[s[9:] for s in lines if s.startswith('VERIFIED ')]
         if codes!=list(price.proposed)[:len(codes)]:raise ValueError('unexpected receipt')
-        book.confirm(codes)
+        if len(codes)==len(price.proposed) and lines!=['VERIFIED '+k for k in codes]+['READBACK_OK']:
+            raise ValueError('ambiguous receipt')
+        book.readback_group(codes)
         price.confirmed={k:price.proposed[k] for k in codes}
         if len(codes)!=len(price.proposed) or lines[-1]!='READBACK_OK':raise ValueError('missing readback')
-        book.interrupted=False
         answer=report(price.confirmed)
         book.expect(answer)
         saved=await price.d.write_json({'json_text':json.dumps(answer,ensure_ascii=False)})
@@ -141,6 +152,7 @@ async def execute(price):
             return 'Giá đã được xác nhận. Chỉ sửa báo cáo. '+saved
         return f'Đã kiểm tra {len(codes)}/{len(codes)} mã, từng cặp giá nhập và bán. '+saved
     except (ValueError,RuntimeError,OSError,TimeoutError):
+        book.interrupted=True
         price.error='Cần đọc lại biểu mẫu, không lặp giao dịch.'
         return price.error+' '+book.hint()
     finally:book.refresh()

@@ -287,6 +287,10 @@ def calendar_table(packet):
         try:value=date(int(y),int(m),int(d))
         except ValueError:continue
         if 1900<=value.year<=2200 and value not in dates:dates.append(value)
+    for iso in re.findall(r"(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)",raw):
+        try:value=date.fromisoformat(iso)
+        except ValueError:continue
+        if 1900<=value.year<=2200 and value not in dates:dates.append(value)
     if not dates or not days:return ""
     lines=["Bảng cộng ngày lịch tính bằng Python. Số đầu vào chỉ trích từ ghi chú, phải kiểm tra "
            "lại trên tài liệu. Chỉ dùng dòng và cột khớp nguồn, không tính ngày bắt đầu. "
@@ -327,9 +331,16 @@ def catalog_groups(task,catalog,report):
     return lists
 
 def check_catalog(task,catalog,names,report):
-    if not names or not set(names)<=set(catalog.values()):
+    if not names or len(names)!=len(set(names)) or not set(names)<=set(catalog.values()):
         raise ValueError("Tên tệp phải khớp nguyên văn danh mục. Đối chiếu tên đích trước khi tiếp tục.")
     lists=catalog_groups(task,catalog,report)
+    if 'hop_le' in report and 'het_han' in report:
+        valid=report['hop_le']
+        expired=report['het_han']
+        if (not all(isinstance(g,list) and all(isinstance(k,str) and k in catalog for k in g)
+                    and len(set(g))==len(g) for g in (valid,expired)) or set(expired)&set(valid)
+                    or len(valid)!=len(names) or set(names)!={catalog[k] for k in valid}):
+            raise ValueError("Tệp nộp phải khớp danh sách hợp lệ, loại tệp hết hạn.")
     if lists and set(names) not in lists:raise ValueError("Chưa có nhóm mã khớp chính xác với thư mục.")
 
 async def review_catalog(delivery):
@@ -338,12 +349,15 @@ async def review_catalog(delivery):
     if not packet or not packet.catalog:return ""
     folders=[p for p in delivery.env.artifacts if p.endswith("/")]
     if len(folders)!=1 or not delivery.json_path:return ""
+    draft=getattr(getattr(delivery,'ledger',None),'draft',None)
     query=("from pathlib import Path\nimport json\n"
            f"p=Path({folders[0]!r})\nf=Path({delivery.json_path!r})\n"
-           "assert p.is_dir() and p.resolve()==p and f.is_file() and f.resolve()==f\n"
+           f"draft={draft!r}\n"
+           "assert p.is_dir() and p.resolve()==p and f.resolve()==f\n"
+           "assert (draft is None and f.is_file()) or (draft is not None and not f.exists())\n"
            "names=[]\nfor file in p.iterdir():\n"
            " assert file.is_file() and file.resolve()==file and file.stat().st_size\n names.append(file.name)\n"
-           "print(json.dumps([names,f.read_text('utf-8')],ensure_ascii=False))")
+           "print(json.dumps([names,draft if draft is not None else f.read_text('utf-8')],ensure_ascii=False))")
     try:
         raw=await delivery.env._exec(actions.program(query,isolated=True),seconds=9)
         names,report=strict_json(raw)
@@ -355,7 +369,7 @@ async def review_catalog(delivery):
     return ""
 
 ASSEMBLE=special._tool("assemble_files",
-    "Dùng các ảnh đã xem để sao chép và kiểm tra cả nhóm tệp vào đúng thư mục, rồi ghi JSON. Không gửi thư. "
+    "Sao chép và kiểm tra tệp. Nếu phải gửi thư, chỉ giữ bản nháp JSON trong bộ nhớ đến khi đối chiếu thư đi. "
     "files_json là chuỗi JSON object ánh xạ MÃ LOẠI được chọn sang số #tệp nguồn hoặc tên tệp gốc. "
     "Tên đích lấy từ danh mục đã ghi. json_text là báo cáo đúng mẫu của đề, dùng mã loại trong các danh sách, "
     "dùng tên tệp gốc trong nhóm trùng. Chưa đủ chứng từ thì trả {} để kiểm tra lại bằng công cụ khác.",
@@ -394,6 +408,15 @@ def copy_plan(delivery,args):
         if path!=str(PurePosixPath(root)/label):raise ValueError("Tệp ngoài nguồn đã đọc")
         lookup[number]=lookup[label]=(label,duplicate or number)
     used=set()
+    if 'trung_lap' in report and 'hop_le' in report:
+        groups={}
+        for number,label,_,dup in docs:groups.setdefault(dup or number,set()).add(label)
+        duplicates={frozenset(group) for group in groups.values() if len(group)>1}
+        declared=report['trung_lap']
+        if (not isinstance(declared,list) or len(declared)!=len(duplicates) or
+                any(not isinstance(g,list) or len(set(g))!=len(g) for g in declared)
+                or {frozenset(g) for g in declared}!=duplicates):
+            raise ValueError("Nhóm tệp trùng không khớp danh mục gốc.")
     plan=[]
     for key,ref in selected.items():
         if type(ref) is str and ref.lstrip("#").isdigit():ref=int(ref.lstrip("#"))
@@ -443,8 +466,10 @@ dest=Path(folder)
 target=Path(json_path)
 source=Path(root)
 assert dest.parent==target.parent==Path("/app/output") and source.resolve()==source
-assert dest.is_dir() and dest.resolve()==dest and target.is_file() and target.resolve()==target
-assert json.loads(target.read_text('utf8'))==json.loads(old_json)
+defer=globals().get('defer',False)
+assert dest.is_dir() and dest.resolve()==dest and target.resolve()==target
+if defer:assert not target.exists()
+else:assert target.is_file() and json.loads(target.read_text('utf8'))==json.loads(old_json)
 assert {p.name for p in dest.iterdir()}=={n for _,n in old_plan}
 for original,name in old_plan:
     a,b=source/original,dest/name
@@ -470,27 +495,30 @@ with tempfile.TemporaryDirectory(dir=dest.parent,prefix='.draft-') as tmp:
     assert json.loads(report.read_text('utf8'))==json.loads(new_json)
     old=tmp/'prior'
     backup=tmp/'prior.json'
-    shutil.copyfile(target,backup)
+    if not defer:shutil.copyfile(target,backup)
     os.replace(dest,old)
     try:
         os.replace(new,dest)
-        os.replace(report,target)
-        assert target.read_text('utf8')==new_json
+        if not defer:
+            os.replace(report,target)
+            assert target.read_text('utf8')==new_json
         assert len(list(dest.iterdir()))==len(plan)
     except BaseException:
         if dest.exists():os.replace(dest,new)
         os.replace(old,dest)
-        os.replace(backup,target)
+        if not defer:os.replace(backup,target)
         raise
 print("REBUILT",len(plan))
 '''
 
 async def assemble(delivery,args):
     packet=delivery.packet
+    book=getattr(delivery,'ledger',None)
+    defer=bool(book and book.protected)
     packet.assembly_attempts+=1
     repair=bool(packet.assembled and getattr(packet,'needs_repair',False) and getattr(packet,'own_plan',None))
     if getattr(packet,'locked',False):return "Đã thử gửi, không sửa hồ sơ hoặc gửi lại."
-    if packet.assembled and not repair:return "Đã sao chép và ghi báo cáo. Không lặp lại."
+    if packet.assembled and not repair:return "Đã sao chép và lập bản nháp. Không lặp lại."
     try:
         root,folder,plan=copy_plan(delivery,args)
         if repair:
@@ -501,13 +529,14 @@ async def assemble(delivery,args):
                 raise ValueError("Phương án chưa thay đổi, đối chiếu lại trường sai")
             packet.repairs+=1
             inputs=dict(root=root,folder=folder,plan=plan,old_plan=old_plan,old_json=old_json,
-                        new_json=args['json_text'],json_path=delivery.json_path)
+                        new_json=args['json_text'],json_path=delivery.json_path,defer=defer)
             code='\n'.join(f"{k}={v!r}" for k,v in inputs.items())+'\n'+_REBUILD
             raw=await delivery.env._exec(actions.program(code,isolated=True),seconds=19)
             if raw.strip()!="REBUILT "+str(len(plan)):
                 raise ValueError("Không xác nhận được bản nháp cũ. Không ghi đè hay gửi thư.")
             packet.own_plan=(root,folder,plan,args["json_text"])
-            if await delivery.probe()!="valid_structure" or await review_catalog(delivery):
+            if defer:book.draft=args["json_text"]
+            if (not defer and await delivery.probe()!="valid_structure") or await review_catalog(delivery):
                 raise ValueError("Cần đối chiếu lại thư mục và JSON trước khi gửi")
             packet.needs_repair=False
             return "Đã sửa bản nháp và kiểm tra lại. Chưa gửi. Mở lại thư và duyệt độc lập trước khi gửi."
@@ -515,6 +544,14 @@ async def assemble(delivery,args):
         raw=await delivery.env._exec(actions.program(code,isolated=True),seconds=19)
         if raw.strip() not in {"COPIED "+str(len(plan)),"EXISTING "+str(len(plan))}:
             return "Chưa xác nhận được nhóm tệp, kiểm tra thư mục. Không gửi thư."
+        if defer:
+            book.draft=args['json_text']
+            if await review_catalog(delivery):
+                book.draft=None
+                return 'Cần kiểm tra lại tệp và danh mục. Chưa xuất báo cáo.'
+            packet.assembled=True
+            if raw.startswith("COPIED "):packet.own_plan=(root,folder,plan,args['json_text'])
+            return 'Đã sao chép và kiểm tra. JSON là bản nháp trong bộ nhớ. Gửi thư đúng một lần, đọc lại thư đi rồi finish.'
         saved=await delivery.write_json(dict(json_text=args["json_text"]))
         if not saved.startswith("Đã lưu"):return saved
         if await delivery.probe()!="valid_structure":return "Chưa đủ đầu ra. Kiểm tra lại trước khi tiếp tục."

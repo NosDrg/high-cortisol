@@ -126,7 +126,16 @@ class MetricTests(unittest.TestCase):
             self.rows()
         with self.assertRaises(ValueError):
             metrics.load_index(self.base)
-        index = metrics.load_index(Path(__file__).resolve().parents[1] / "kit")
+        manifest = {"public": {PUBLIC: "abc", "d1.other.s0100": "xyz"},
+                    "examples": {EXAMPLE: "def"}}
+        (self.base / "CHECKSUMS.json").write_text(json.dumps(manifest), encoding="utf8")
+        self.assertEqual(metrics.load_index(self.base), self.index)
+
+    def test_official_manifest_counts(self):
+        kit = Path(__file__).resolve().parents[1] / "kit"
+        if not (kit / "CHECKSUMS.json").exists() and not (kit / "tasks").exists():
+            self.skipTest("Requires the public Track 2 kit")
+        index = metrics.load_index(kit)
         self.assertEqual(sum(s == "public" for s, _ in index.values()), 100)
         self.assertEqual(sum(s == "examples" for s, _ in index.values()), 6)
 

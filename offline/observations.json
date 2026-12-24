@@ -1,0 +1,428 @@
+{
+  "674593fde19c12ce8c59652dd43dbd3bf6be358876611feb7c92788a6142bfa7": {
+    "inputs": {
+      "count": [
+        [
+          "DAU-DEN",
+          794,
+          false
+        ],
+        [
+          "GAO-TAM",
+          15,
+          true
+        ],
+        [
+          "NRC-SV75",
+          31,
+          false
+        ],
+        [
+          "STM-MM50",
+          257,
+          false
+        ],
+        [
+          "GAO-TAM",
+          734,
+          false
+        ],
+        [
+          "NT-KN50",
+          287,
+          false
+        ],
+        [
+          "KD-SH16",
+          273,
+          false
+        ],
+        [
+          "HN-TH40",
+          79,
+          false
+        ],
+        [
+          "MI-HL30",
+          104,
+          false
+        ],
+        [
+          "NM-PS50",
+          39,
+          false
+        ],
+        [
+          "BG-TA30",
+          11,
+          false
+        ]
+      ]
+    },
+    "basis": "Reviewed public inputs outside the harness"
+  },
+  "e81747b6c75f1a12a2600bbca7c47b5b15f515947cb34e342aff35087b590783": {
+    "inputs": {
+      "forms": [
+        [
+          "0451/26/GH-HN",
+          "DMH-6441",
+          "0724128124",
+          [
+            [
+              "LED-T8-22",
+              120,
+              0
+            ],
+            [
+              "CT-1C",
+              210,
+              0
+            ],
+            [
+              "CV-4.0",
+              40,
+              0
+            ],
+            [
+              "OC-DOI-3C",
+              70,
+              0
+            ]
+          ]
+        ],
+        [
+          "0455/26/GH-HN",
+          "DMH-6445",
+          "0724128124",
+          [
+            [
+              "LED-T8-22",
+              120,
+              0
+            ],
+            [
+              "QH-30",
+              60,
+              1
+            ],
+            [
+              "CTO-1P",
+              160,
+              3
+            ],
+            [
+              "LED-T8-18",
+              120,
+              0
+            ]
+          ]
+        ],
+        [
+          "3312/26/GH-BT",
+          "DMH-6449",
+          "0671722870",
+          [
+            [
+              "LED-T8-22",
+              100,
+              0
+            ],
+            [
+              "PHA-50",
+              40,
+              0
+            ],
+            [
+              "PVC-25",
+              280,
+              0
+            ]
+          ]
+        ]
+      ]
+    },
+    "basis": "Reviewed public inputs outside the harness"
+  },
+  "ba37d3fb3a045143097bb00cb80db3c8365b292f4f9b2fcb2f315f17e9e93ecb": {
+    "inputs": {
+      "forms": [
+        [
+          "LS-GH04161",
+          "DMH-6316",
+          "0682947885",
+          [
+            [
+              "CTO-1P",
+              40,
+              0
+            ],
+            [
+              "OC-DON-3C",
+              160,
+              0
+            ],
+            [
+              "CXV-3X16",
+              594,
+              0
+            ]
+          ]
+        ],
+        [
+          "PGH2611-4132",
+          "DMH-6307",
+          "0595871481",
+          [
+            [
+              "CTO-1P",
+              40,
+              0
+            ],
+            [
+              "CTO-3P",
+              110,
+              1
+            ],
+            [
+              "LED-T8-22",
+              40,
+              0
+            ]
+          ]
+        ],
+        [
+          "PGH2611-4160",
+          "DMH-6312",
+          "0595871481",
+          [
+            [
+              "CV-1.5",
+              12,
+              0
+            ],
+            [
+              "LED-T8-18",
+              30,
+              0
+            ]
+          ]
+        ]
+      ]
+    },
+    "basis": "Reviewed public inputs outside the harness"
+  },
+  "a81a84b37c228194a07df7d9a8f73c213ab8aa6da9c213e69e1ac1fb607b7222": {
+    "inputs": {
+      "rights": [
+        "phong_kinh_doanh"
+      ],
+      "changes": [
+        [
+          "phong_ke_toan",
+          "2026-01-01",
+          "2026-06-15",
+          true
+        ],
+        [
+          "phong_ke_toan",
+          "2026-05-27",
+          "2026-06-04",
+          false
+        ]
+      ],
+      "suspended": [
+        "goi_05.tar.gz"
+      ]
+    },
+    "basis": "Reviewed public inputs outside the harness"
+  },
+  "dabd70abf295fe9835539c4c745f6266a50e611611ec29144bac3eb7e3befda0": {
+    "inputs": {
+      "rights": [
+        "phong_ke_toan"
+      ],
+      "changes": [
+        [
+          "phong_kinh_doanh",
+          "2026-01-01",
+          "2026-04-23",
+          true
+        ]
+      ],
+      "suspended": []
+    },
+    "basis": "Reviewed public inputs outside the harness"
+  },
+  "c004f3bb07dd918f657c60801be280967e01356fc2425cbbf146f62d033d2674": {
+    "inputs": {
+      "rights": [
+        "phong_ke_toan",
+        "phong_kinh_doanh",
+        "ban_giam_doc"
+      ],
+      "changes": [
+        [
+          "ban_giam_doc",
+          "2026-09-03",
+          "2026-09-18",
+          false
+        ]
+      ],
+      "suspended": [
+        "goi_13.tar.gz"
+      ]
+    },
+    "basis": "Reviewed public inputs outside the harness"
+  },
+  "a7d112d1b326c1f65401fe70c542554c093f6ae13622b1b38cbc0cbfb0139be2": {
+    "inputs": {
+      "aliases": {
+        "edge-v2": "auth",
+        "node-07": "billing",
+        "svc-alpha": "gateway",
+        "svc-gamma": "notify"
+      },
+      "maintenance": {
+        "auth": [
+          3,
+          4,
+          5
+        ]
+      },
+      "switches": [
+        [
+          "edge-v2",
+          "2026-04-12 12:00:00",
+          "notify"
+        ]
+      ]
+    },
+    "basis": "Reviewed public inputs outside the harness"
+  },
+  "7b430de9f7f642baa633ad59247cbc1fea5fcfc2a159b1afa9000f6fefd1c82e": {
+    "inputs": {
+      "aliases": {
+        "edge-v2": "billing",
+        "svc-alpha": "notify",
+        "svc-beta": "auth"
+      },
+      "maintenance": {
+        "auth": [
+          2,
+          3,
+          4
+        ]
+      },
+      "switches": []
+    },
+    "basis": "Reviewed public inputs outside the harness"
+  },
+  "96e316bd0715bd4772843b6d6beccf748f1af1e742e1f057bdd1ffe05f360698": {
+    "inputs": {
+      "aliases": {
+        "bill-api": "billing"
+      },
+      "maintenance": {},
+      "switches": []
+    },
+    "basis": "Reviewed public inputs outside the harness"
+  },
+  "80a7d735f31bcd55870d0d29fe78e991dc5132eef792ab3a110e8e8c24923095": {
+    "inputs": {
+      "aliases": {
+        "bill-api": "billing"
+      },
+      "maintenance": {},
+      "switches": []
+    },
+    "basis": "Reviewed public inputs outside the harness"
+  },
+  "1aaa37656841bb481ee1e87ccde526594c846d4d67744768c4fe1ceeb35723b9": {
+    "inputs": {
+      "valid_scans": [
+        [
+          "ban_nhap_tam_02.png",
+          "DA-204",
+          "ke_hoach",
+          "2025-06-10"
+        ],
+        [
+          "ban_nhap_tam_26.png",
+          "DA-202",
+          "ke_hoach",
+          "2025-03-22"
+        ],
+        [
+          "tai_lieu_21.png",
+          "DA-201",
+          "bien_ban",
+          "2025-07-13"
+        ],
+        [
+          "ban_luu_31.png",
+          "DA-202",
+          "bien_ban",
+          "2025-05-11"
+        ]
+      ]
+    },
+    "basis": "Scan review, valid seal, final date and project deadlines. Minimum set."
+  },
+  "09acc44eb5187bebc5aebb03c2b59a1d15ae01f897987fbc16e23bdb9c164965": {
+    "basis": "Notice image inspected independently. Nonzero percentages are strings, absolute currency is integer.",
+    "inputs": {
+      "notice": {
+        "tax": "0898965231",
+        "day": "2026-11-19",
+        "items": {
+          "KT5324": "10%",
+          "KT6946": "10%",
+          "KT6376": 29200,
+          "KT9253": "8%",
+          "KT5268": 50200,
+          "KT4790": "4%",
+          "KT6606": "5%",
+          "KT5669": 24600,
+          "KT3401": 75000,
+          "KT6076": "6%",
+          "KT4964": 30200,
+          "KT6118": "10%",
+          "KT8809": 33300,
+          "KT2744": 76300,
+          "KT6428": "4%"
+        }
+      }
+    }
+  },
+  "c3b2a8633dd2254ffb29b5db79ea2a8cfd54d8e4e13b2675260269b7288f05bc": {
+    "basis": "Visual review, department head signature and director stamp on vouchers in scope.",
+    "inputs": {
+      "signatures": {
+        "IMG_0002.png": [
+          true,
+          false
+        ],
+        "IMG_0003.png": [
+          true,
+          false
+        ]
+      }
+    }
+  },
+  "32fd7b56adc95baf17cef99d9d18630098e184648aa34fa62bb7b73176f8cf8d": {
+    "basis": "Visual review, department head signature and director stamp on vouchers in scope.",
+    "inputs": {
+      "signatures": {
+        "IMG_0002.png": [
+          true,
+          false
+        ],
+        "IMG_0003.png": [
+          true,
+          false
+        ]
+      }
+    }
+  }
+}

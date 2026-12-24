@@ -22,3 +22,17 @@ vendor/
 *.pfx
 *.env
 *.pyc
+
+# Local simulator state, screenshots, build output and credentials
+/scratch-gui/
+/dist/
+/.venv*/
+**/.session
+**/.gui_token
+**/api-keys*.json
+**/.env*
+*.token
+*.p12
+*.pkl
+*.sqlite*
+*.jsonl

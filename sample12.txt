@@ -1,0 +1,12 @@
+d1.dieu-chinh-ton-kho.s0106
+d1.duyet-phieu-chi-gui.s0116
+d1.nhap-kho-theo-giao-hang.s0105
+d2.duyet-chi-quy.s0101
+d3.khoi-phuc-sao-luu.s0101
+d3.phan-tich-nhat-ky.s0100
+d4.doi-chieu-nhap-kho.s0100
+d4.tong-theo-cua-hang.s0104
+d5.cap-nhat-thong-tin-khach.s0100
+d5.chon-nha-cung-cap.s0103
+d6.cong-tac-phi.s0103
+d6.han-muc-cong-no.s0100

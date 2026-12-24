@@ -1,0 +1,275 @@
+"""Reviewed desktop paths. Read only pixels and use ordinary application controls."""
+from datetime import datetime
+import re
+from . import safety,desk_mail
+from .reviewed import require,encode
+
+def plain_rows(v):
+    return [y+10 for y in range(220,507,24) if v.pixel(14,y)==b'TTT' and v.pixel(14,y+21)==b'\xa8\xa8\xa8']
+
+def select(d):
+    w=d.workflow
+    if not d.gui or not getattr(w,'is_screen',False) or not w.active:return
+    if w.kind=='viewer' and 'Số lượng nhận thiếu' in d.env.task and 'làm tròn xuống đồng' in d.env.task and not d.env.artifacts:return viewer
+    if not w.remote or not w.views:return
+    view=w.views[-1]
+    if w.kind=='profiles' and w.mail_session and plain_rows(view):return profiles
+    if view.pixel(1100,100)!=bytes((20,83,45)):return
+    if w.kind=='supplier' and w.mail_session and view.pixel(500,288)==bytes((229,231,235)):return supplier
+    if w.kind=='credit' and set(d.env.report_keys)=={'da_duyet','tu_choi'} and 'quy chế bán chịu' in d.env.task:return credit
+
+def number(n):
+    require(type(n)==int and 0<=n<10**14,'Số liệu ngoài phạm vi')
+    return n
+
+async def see(s,*actions):
+    result=await s.wf.execute(list(actions))
+    imgs=safety.pictures(result)
+    require(s.wf.history[-1][1]=='OK' and imgs and (not s.wf.remote or len(imgs)==len(s.wf.views)),'Thiếu ảnh xác nhận')
+    return imgs
+
+def position(pt):
+    require(len(pt)==2 and all(type(n)==int for n in pt) and 0<pt[0]<1280 and 0<pt[1]<800,'Tọa độ không hợp lệ')
+    return pt
+
+def reconcile(data):
+    vat=number(data['vat'])
+    require(vat<=100 and data['invoice'] and data['invoice'].keys()==data['received'].keys(),'Không đủ hai bảng')
+    short=[]
+    subtotal=billed=0
+    for name,fields in data['invoice'].items():
+        qty,price,charge=map(number,fields)
+        received=number(data['received'][name])
+        require(name.strip()==name and 0<len(name)<=100 and qty>=received and charge==qty*price,'Sai hàng hóa hoặc đơn giá')
+        if received<qty:short.append((name,qty-received))
+        subtotal+=received*price
+        billed+=charge
+    require(len(short)==1 and billed==number(data['subtotal']),'Thiếu đúng một dòng và khớp tổng tiền hàng')
+    return [short[0][0],str(short[0][1]),str(subtotal*(100+vat)//100)]
+
+async def viewer(s,opening):
+    first=safety.pictures(opening)[-1]
+    layout=await s.ask('viewer_next','Chỉ đọc trang đầu. Xác định nút Trang sau/Trang tiếp để xem biên bản. Trả {"next":[x,y]} là tọa độ tâm nút trên màn hình 1280x800. Cần thấy hóa đơn trang 1 và đủ các dòng hàng.',[first])
+    pt=position(layout['next'])
+    require(pt[1]<100 or pt[1]>700,'Chưa nhận diện thanh công cụ')
+    second=(await see(s,pt))[-1]
+    require(second!=first,'Chưa sang trang hai')
+    def valid(x):
+        reconcile(x)
+        return x
+    pages=[first,second]
+    data=await s.pair('invoice_reconcile','Chép 2 bảng với tên hàng nguyên văn và thuế suất, đối chiếu số dòng. Trả {"vat":phần_trăm,"subtotal":tiền_hàng_trước_thuế_trên_hóa_đơn,"invoice":{"tên":[lượng_hóa_đơn,đơn_giá,thành_tiền]},"received":{"tên":lượng_nhận_đạt}}.',pages,valid)
+    answer=reconcile(data)
+    form=await s.ask('viewer_form','Xác định tâm ô Tên mặt hàng nhận thiếu và nút Lưu đáp án. Kiểm tra đủ 3 trường theo đúng thứ tự đề. Trả {"first":[x,y],"save":[x,y]} trên màn hình 1280x800.',[second])
+    field,button=position(form['first']),position(form['save'])
+    require(abs(field[1]-button[1])>35,'Vị trí nút Lưu')
+    steps=[field]
+    for i,value in enumerate(answer):
+        if i:steps.append(['key','Tab'])
+        steps.extend([['key','ctrl+a'],['type',value]])
+    draft=(await see(s,*steps))[-1]
+    plan=dict(values=answer,save=button)
+    await s.verify('viewer_draft',plan,pages+[draft],'Tính lại tiền từ số nhận đạt. Kiểm tra 3 ô đã nhập trên ảnh cuối và tọa độ nút Lưu đáp án. Giá trị trả về đều là chuỗi, tiền không dấu chấm.')
+    s.book.plan({'form':answer})
+    s.reserve(['form'])
+    stored=await see(s,button,['view'],['wait'],['view'])
+    await s.verify('viewer_saved',dict(values=answer,saved=True),stored,'Đọc lại cả 3 giá trị dạng chuỗi như đã nhập. Phải thấy thông báo đã lưu đáp án thành công.')
+    s.observed(['form'])
+    s.env.ui_verified=True
+
+def green(v,x,y):
+    r,g,b=v.pixel(x,y)
+    return g>90 and g>r*2 and abs(g-b)<25
+
+def form_y(v):
+    # Standard mail view appends a row to the sent table after each commit.
+    for y in range(448,663):
+        if v.red[y*1280+43:y*1280+215]==bytes([118])*172 and v.red[y*1280+287:y*1280+451]==bytes([118])*164:
+            if v.red[(y+20)*1280+44:(y+20)*1280+215]==bytes([118])*171:return y+10
+    raise ValueError('Không tìm thấy đồng thời hai ô thư')
+
+async def profiles(s,opening):
+    # The session may start in the Inbox. Always obtain the actual ticket table first.
+    tickets=(await see(s,[52,104]))[-1]
+    rows=plain_rows(s.wf.views[-1])
+    require(1<=len(rows)<=6,'Cần xem thêm trang phiếu')
+    evidence=['Danh sách yêu cầu',tickets]
+    for y in rows:
+        detail,back=await see(s,[32,y],['view'],[52,104],['view'])
+        require(plain_rows(s.wf.views[-1])==rows,'Danh sách phiếu thay đổi')
+        evidence.append(detail)
+    inbox=(await see(s,[210,104]))[-1]
+    mails=plain_rows(s.wf.views[-1])
+    require(1<=len(mails)<=7,'Cần xem thêm trang thư')
+    baseline=form_y(s.wf.views[-1])
+    evidence.extend(['Hộp thư theo thứ tự hiển thị',inbox])
+    for y in mails:
+        detail,back=await see(s,[32,y],['view'],[210,104],['view'])
+        require(plain_rows(s.wf.views[-1])==mails,'Hộp thư thay đổi')
+        evidence.append(detail)
+    def valid(x):
+        desk_mail.profiles(x)
+        ids=[f[0] for f in x['tickets'].values()]
+        require(set(x['order'])==set(ids) and len(x['order'])==len(ids) and all(type(i)==int and 1<=i<=len(rows) for i in x['order'].values())
+                and len(set(x['order'].values()))==len(ids),'Sai vị trí phiếu')
+        x['messages']=sorted(x['messages'])
+        return x
+    facts=await s.pair('profile_scope',desk_mail.SCHEMA['profiles']+' Thêm trường "order":{"mã phiếu":số_thứ_tự_dòng_từ_1_trong_danh_sách_đầu}. Hộp thư đã gửi phải trống.',evidence,valid)
+    report,letters,closing,_=desk_mail.profiles(facts)
+    require(baseline+24*(len(letters)-1)<663 and len(letters)*2+2*len(closing)+2+s.index<=s.e.max_steps,'Không đủ chỗ hoặc lượt xác nhận')
+    s.book.plan({**letters,**closing})
+    await s.verify('profile_scope_check',dict(report=report,reply=sorted(letters),close=sorted(closing)),evidence,
+                   'Kiểm tra phạm vi độc lập với mọi yêu cầu đang mở, từng thư mới nhất, địa chỉ, MST và con dấu. Phải chưa có phản hồi trước đó.')
+    for code,cust in closing.items():
+        y=rows[facts['order'][code]-1]
+        current,detail=await see(s,[52,104],['view'],[32,y],['view'])
+        require(plain_rows(s.wf.views[0])==rows,'Danh sách thay đổi')
+        plan=dict(ticket=code,customer=cust,close=[53,357])
+        await s.verify('profile_before_close',plan,[current,detail],'Kiểm tra đây đúng là yêu cầu còn mở của khách đã duyệt, nút Đóng yêu cầu ở điểm trên.')
+        s.reserve([code])
+        result=await see(s,plan['close'],['view'],[52,104],['view'])
+        await s.verify('profile_closed',dict(closed=code),result,'Phải thấy yêu cầu chuyển sang trạng thái đã đóng.')
+        s.observed([code])
+    ticket_state,mail_state=await see(s,[52,104],['view'],[208,103],['view'])
+    require(form_y(s.wf.views[-1])==baseline,'Hộp thư đã thay đổi')
+    for i,(key,row) in enumerate(sorted(letters.items())):
+        y=form_y(s.wf.views[-1])
+        require(y==baseline+24*i,'Số thư đã gửi không khớp')
+        draft=await see(s,*desk_mail.fill_steps(row,80,y))
+        # Capture intermediate wrapped lines in the two-line textarea.
+        top=await see(s,['key','ctrl+a'],['key','Left'],['view'],*([['key','Down'],['key','Down'],['view']]*3))
+        expected=dict(reply=row,button=[1032,y])
+        await s.verify('profile_draft',expected,[mail_state,*draft,*top],'Kiểm tra từng trường bằng các ảnh cuộn qua toàn bộ ô nội dung, đủ 4 nhãn, To, mã, tiêu đề, khách hàng và nút Gửi. Bỏ qua con trỏ.')
+        s.reserve([key])
+        post=await see(s,[1032,y],['view'])
+        mail_state=(await see(s,[210,104]))[-1]
+        require(form_y(s.wf.views[-1])==y+24,'Không thấy thêm đúng một thư')
+        await s.verify('profile_sent',dict(mail=key,to=row['to'],subject=row['subject'],copies=1),[*post,mail_state],
+                       'Đọc bảng Thư đã gửi. Kiểm tra có đúng một dòng khớp mã thư trả lời, người nhận và tiêu đề.')
+        s.observed([key])
+    await s.verify('profile_final',dict(sent=sorted(letters),closed=sorted(closing)),[tickets,ticket_state,mail_state],
+                   'Đối chiếu bảng yêu cầu trước và sau, chỉ đóng đúng các mã đã duyệt. Có đúng từng mã trả lời một lần.')
+    s.env.ui_verified=True
+    await s.save(report)
+
+async def supplier(s,opening):
+    v=s.wf.views[-1]
+    rows=[y for y in range(307,620,38) if v.pixel(500,y-19)==bytes((229,231,235))]
+    require(2<=len(rows)<=7,'Thiếu bảng thư báo giá')
+    req=await see(s,[100,rows[0]],['view'],[322,365],['wait'],['view'],['scroll',720,480,4],['view'],['key','ctrl+1'],[97,168])
+    evidence=safety.pictures(opening)[-1:]+req[:-1]
+    for y in rows[1:]:
+        message=await see(s,[100,y],['view'],['key','End'],['view'],['key','Home'],[97,168])
+        evidence.extend(message[:-1])
+    outbox=await see(s,[1050,178],['view'],[324,110],['view'])
+    evidence.append(outbox[0])
+    def valid(x):
+        require(x['count']==len(rows)-1,'Thiếu thư báo giá')
+        desk_mail.quotes(x)
+        return x
+    data=await s.pair('supplier_quotes',desk_mail.SCHEMA['supplier']+' Xem đủ mọi báo giá. Thư đã gửi phải trống.',evidence,valid)
+    report,letters,_,costs=desk_mail.quotes(data)
+    s.book.plan(letters)
+    key,row=next(iter(letters.items()))
+    await s.verify('supplier_calc',dict(report=report,goods=costs,reply=key),evidence,'Kiểm tra từng nhà cung cấp, goods là mảng tổng tiền hàng sau giảm cộng phí của từng kho theo thứ tự trong thư. Kiểm tra chưa trả lời.')
+    await see(s,[1154,180])
+    v=s.wf.views[-1]
+    require(green(v,865,598) or green(v,817,598),'Chưa thấy nút Gửi')
+    draft=await see(s,*desk_mail.fill_steps(row,552,242))
+    await s.verify('supplier_draft',dict(reply=row,button=[849,598]),[req[0],*draft],
+                   'Đọc lại đầy đủ người nhận, mã thư, tiêu đề, 3 dòng nội dung, tọa độ nút Gửi.')
+    s.reserve([key])
+    sent=await see(s,[849,598],['view'],['wait'],[1050,177],['view'])
+    require(s.wf.views[-1].pixel(500,312)==bytes((229,231,235)) and s.wf.views[-1].pixel(500,350)!=bytes((229,231,235)),'Chưa xác nhận đúng một dòng đã gửi')
+    await s.verify('supplier_sent',dict(mail=key,to=row['to'],subject=row['subject'],sent=True),sent,
+                   'Kiểm tra đã gửi thành công đúng thư trong ứng dụng, không còn hộp thoại yêu cầu xác nhận.')
+    s.observed([key])
+    s.env.ui_verified=True
+    await s.save(report)
+
+def credit_scope(d,today):
+    rows=d['orders']
+    require(0<len(rows)==number(d['count'])<=6 and 0<number(d['days'])<=365,'Thiếu đơn hoặc quy định')
+    times=[]
+    for order,cust,when,amount in rows:
+        require(re.fullmatch(r'DH-\d+',order) and re.fullmatch(r'KH-\d+',cust) and number(amount)>0,'Mã hoặc tiền')
+        t=datetime.strptime(when,'%Y-%m-%d %H:%M')
+        require(t.date()<=today,'Đơn tương lai')
+        times.append(t)
+    require(times==sorted(times) and len(set(times))==len(rows)==len({r[0] for r in rows}),'Đơn trùng hoặc chưa rõ thứ tự')
+    return d
+
+def account(cust,row,today,days):
+    require(cust==row['customer'] and row['grade'] and isinstance(row['invoices'],dict),'Khách hàng')
+    total=0
+    late=False
+    for inv,record in row['invoices'].items():
+        gross,due,applied=record
+        require(re.fullmatch(r'HD-\d+',inv) and number(gross)>=number(applied),'Phân bổ hóa đơn')
+        total+=gross-applied
+        if gross>applied and (today-datetime.strptime(due,'%Y-%m-%d').date()).days>days:late=True
+    require(number(row['debt'])==total,'Tổng hóa đơn trừ tiền phân bổ lệch số dư')
+    return [total,number(row['limit']),late]
+
+def decide_credit(scope,accounts,today):
+    credit_scope(scope,today)
+    balances={k:account(k,row,today,scope['days']) for k,row in accounts.items()}
+    require(set(balances)=={r[1] for r in scope['orders']},'Thiếu thông tin khách')
+    plan={}
+    for code,cust,_,amount in scope['orders']:
+        previous,limit,late=balances[cust]
+        reason='NO_QUA_HAN' if late else 'VUOT_HAN_MUC' if previous+amount>limit else None
+        if not reason:balances[cust][0]+=amount
+        plan[code]=dict(customer=cust,previous=previous,amount=amount,reason=reason)
+    return plan
+
+async def credit(s,opening):
+    today=datetime.strptime(re.search(r'Hôm nay là ngày (\d\d/\d\d/\d{4})',s.env.task)[1],'%d/%m/%Y').date()
+    pdf=await see(s,[243,220],['wait'],['view'],['scroll',700,480,4],['view'],['key','ctrl+1'],[1110,178])
+    require(green(s.wf.views[-1],974,180),'Chưa lọc đơn chờ duyệt')
+    scope=await s.pair('credit_scope','Đọc quy chế và danh sách đã lọc. Trả {"days":ngưỡng_quá_hạn_nghiêm_ngặt,"count":tổng_đơn_đang_chờ,"orders":[["DH-...","KH-...","YYYY-MM-DD HH:MM",tiền_đã_gồm_vận_chuyển]]}. Theo đúng thứ tự dòng, phải thấy tất cả. Chỉ khi ưu tiên NO_QUA_HAN rồi VUOT_HAN_MUC, quá hạn đúng ngưỡng và chạm hạn mức vẫn được, cộng dồn đơn duyệt theo giờ.',pdf,lambda x:credit_scope(x,today))
+    accounts={}
+    details={}
+    for i,(oid,cust,stamp,amount) in enumerate(scope['orders']):
+        v=s.wf.views[-1]
+        require(green(v,974,180),'Mất bộ lọc')
+        detail=(await see(s,[105,344+38*i]))[-1]
+        details[oid]=detail
+        require(green(s.wf.views[-1],1056,200),'Không phải đơn chờ')
+        if cust not in accounts:
+            pages=await see(s,[320,257],['view'],[925,202],['view'],[125,168],[1028,203],['view'])
+            def valid(x):
+                account(cust,x,today,scope['days'])
+                return x
+            accounts[cust]=await s.pair('credit_account','Đọc khách '+cust+' và kiểm kê đủ toàn bộ hóa đơn, ghép khoản thu đã ghi nhận theo mã hóa đơn. Trả {"customer":"KH-...","grade":"hạng","limit":hạn_mức,"debt":dư_nợ_đầu_ngày,"invoices":{"HD-...":[tiền_gốc,"YYYY-MM-DD hạn thanh toán",tổng_tiền_đã_phân_bổ]}}. Kể cả hóa đơn đã trả đủ. Nếu thiếu trang không suy đoán.',[detail,*pages],valid)
+        await see(s,[520,112],[1116,179])
+    require(s.index+2*len(scope['orders'])+2<=s.e.max_steps,'Không đủ lượt kiểm tra sau duyệt')
+    plan=decide_credit(scope,accounts,today)
+    await s.verify('credit_plan',plan,[*pdf,*details.values(),encode(accounts)],
+                   'Kiểm tra giá trị từng đơn, khách hàng và thứ tự. previous là dư nợ cộng các đơn đã duyệt trước trong lượt này. reason null nếu duyệt.')
+    s.book.plan(plan)
+    for oid,item in plan.items():
+        require(green(s.wf.views[-1],974,180),'Không có danh sách chờ')
+        reason=item['reason']
+        detail=(await see(s,[106,344]))[-1]
+        require(green(s.wf.views[-1],1056,200),'Đơn không chờ duyệt')
+        if reason:
+            confirm=await see(s,[1171,202],['view'],[490,303],['key','ctrl+a'],['type',reason])
+            button=[840,544]
+        else:
+            confirm=await see(s,[1082,201])
+            button=[847,518]
+        require(green(s.wf.views[-1],868,button[1]+9),'Thiếu nút xác nhận')
+        target=dict(order=oid,customer=item['customer'],amount=item['amount'],reason=reason,button=button)
+        await s.verify('credit_commit',target,[details[oid],detail,*confirm],
+              'So hai ảnh chi tiết phải cùng mã đơn, khách, tiền và còn chờ. Kiểm tra hộp thoại và nút xác nhận, lý do đúng chữ, null khi duyệt.')
+        s.reserve([oid])
+        result=await see(s,button,['view'],['wait'],['view'])
+        await s.verify('credit_readback',dict(order=oid,approved=not reason,reason=reason),result,
+                       'Kiểm tra đã duyệt hoặc đã từ chối đúng đơn trên màn hình sau khi lưu, đúng lý do nếu từ chối.')
+        s.observed([oid])
+        last=await see(s,[525,110],[1116,179])
+    await s.verify('credit_none_left',dict(pending=0),last,'Danh sách đã lọc Chờ duyệt công nợ phải trống.')
+    s.env.ui_verified=True
+    await s.save(dict(da_duyet=[k for k,v in plan.items() if v['reason'] is None],
+             tu_choi={k:v['reason'] for k,v in plan.items() if v['reason']}))

@@ -263,6 +263,8 @@ class _Page(HTMLParser):
         self.url = self._base = url
         self.html = data.decode("utf-8-sig", "replace")
         self.links, self.forms, self.rows = [], [], []
+        self.buttons=[]
+        self._button_text=None
         self._parts, self._hidden, self._defaults = [], [], []
         self._anchor = self._cell = self._row = self._form = self.next = None
         self.feed(self.html)
@@ -294,7 +296,14 @@ class _Page(HTMLParser):
             if action and method in ("GET", "POST"):
                 self._form = dict(method=method, action=action, fields=[])
                 self.forms.append(self._form)
+                self.buttons.append([])
                 self._defaults.append((method, action, {}))
+        elif self._form is not None and tag=='button' and a.get('type','submit').lower()=='submit' and 'disabled' not in a:
+            self._button_text=(a,[])
+            if a.get('name'):self._form['fields'].append((a['name'],'submit'))
+        elif self._form is not None and tag=='input' and a.get('type','').lower()=='submit' and 'disabled' not in a:
+            self.buttons[-1].append((a.get('value',''),a.get('name',''),a.get('value','')))
+            if a.get('name'):self._form['fields'].append((a['name'],'submit'))
         elif self._form is not None and tag in ("input","select","textarea","button") and a.get("name") and "disabled" not in a:
             kind = a.get("type", tag).lower()
             self._form["fields"].append((a["name"], kind))
@@ -307,6 +316,7 @@ class _Page(HTMLParser):
         if self._hidden:
             return
         self._parts.append(data)
+        if self._button_text is not None:self._button_text[1].append(data)
         if self._anchor is not None:
             self._anchor[1].append(data)
         if self._cell is not None:
@@ -317,7 +327,11 @@ class _Page(HTMLParser):
             if self._hidden[-1] == tag:
                 self._hidden.pop()
             return
-        if tag == "a" and self._anchor is not None:
+        if tag=='button' and self._button_text is not None:
+            a,parts=self._button_text
+            self._button_text=None
+            self.buttons[-1].append((_text(parts),a.get('name',''),a.get('value','')))
+        elif tag == "a" and self._anchor is not None:
             a, parts = self._anchor
             self._anchor = None
             label = _text(parts) or _text([a.get("aria-label",""), a.get("title","")])
@@ -351,13 +365,15 @@ def read(url=HOME):
 def download(url):
     return _fetch(_known(url))[1]
 
-def collect(url=HOME, limit=30):
+def collect(url=HOME, limit=30, *, require_complete=False):
     page = url if isinstance(url, _Page) else read(url)
     result, seen = [], set()
     while page.url not in seen:
         seen.add(page.url)
         result.extend(page.rows)
-        if not page.next or page.next in seen:
+        if not page.next:break
+        if page.next in seen:
+            if require_complete:raise ValueError("Pagination cycle")
             break
         if len(seen) >= limit:
             raise ValueError("Page limit")
@@ -811,6 +827,11 @@ _USAGE = """Python có sẵn phiên web. import sys; sys.path.insert(0,'/tmp'); 
 p=w.read() mở trang đề. Xem p.text, p.links (nhãn,url), p.forms (dict method,action,fields), p.rows (danh_sách_ô,links). Cùng tiến trình dùng w.read(url) mở liên kết vừa thấy hoặc w.download(url) lấy bytes. w.collect(p) gom hàng tối đa 30 trang theo nút tiếp, kiểm tra đủ trang. Chỉ khi đề yêu cầu và đã kiểm tra, w.submit(p,i,dict_trường) gửi form thứ i (từ 0, tự kèm trường ẩn), trả trang mới. Không in phiên, p.html thô hay gửi lại khi chưa kiểm tra."""
 
 
+def _readable_preview(value):
+    if not isinstance(value,str) or not value.strip() or len(value)>420:return False
+    return not re.search(r'\[ẩn\]|đang tải(?: ứng dụng)?(?:\s*[.…]|$)|\bloading\b|session\s*=|bearer\s+|(?:cookie|password)\s*[:=]',value,re.I)
+
+
 async def prepare_web(container) -> str:
     """Return a user-level hint with untrusted page data, never a system instruction."""
     url = _entry(container.task)
@@ -833,7 +854,10 @@ async def prepare_web(container) -> str:
     task_text = " ".join(container.task.split())
     pricing = not getattr(container,"general_only",False) and re.search(r"cập nhật giá nhập và giá bán", task_text, re.I)
     supplier = re.search(r"Nhà cung cấp\s+([^\r\n]{3,150}?)\s+(?:vừa gửi|điều chỉnh giá)", task_text, re.I) if pricing else None
-    if raw.startswith("BDSPA "):
+    if raw.startswith("BDSPA ") and landing and not getattr(container,'spa_probe',None):
+        # Claim the single attempt before awaiting the renderer. A timeout can
+        # mean it already started. Recovery shares the same task-local state.
+        container.spa_probe='unavailable'
         try:
             # Normal interpreter for the image's Playwright installation.
             name = supplier.group(1).strip() if supplier else ""
@@ -845,7 +869,8 @@ async def prepare_web(container) -> str:
                 usage += "\nTrình duyệt chưa sẵn sàng (" + result + ")."
             elif result.startswith(("BDBROWSER ", "BDCACHED ")) and len(result) <= 5400:
                 rendered = json.loads(result.split(" ", 1)[1])
-                if isinstance(rendered, str) and len(rendered) <= 420:
+                if _readable_preview(rendered):
+                    container.spa_probe='ready'
                     preview, usage = rendered, _BROWSER_USAGE
                     if pricing:
                         usage += "\n" + _PRICE_USAGE
@@ -853,6 +878,8 @@ async def prepare_web(container) -> str:
                             usage += "\nNếu chưa có bảng, items,promos=snapshot() sẽ đọc lại giao diện."
                     if result.startswith("BDCACHED "):
                         usage = _CACHED
+                else:
+                    usage += "\nbdbrowser chưa có dữ liệu đọc được. Đổi nguồn, không xác nhận giao dịch."
             else:
                 usage += "\nChưa nhận dữ liệu trình duyệt (BDFAIL response)."
         except Exception as exc:
@@ -865,21 +892,78 @@ async def prepare_web(container) -> str:
 
 
 
+def loading_shell(value):
+    """Match a short, empty SPA shell. Do not treat arbitrary web text as an action."""
+    if not isinstance(value,str) or len(value)>280:
+        return False
+    text=' '.join(value.lower().split())
+    match=re.fullmatch(r".{0,110}?\b(?:đang tải(?: ứng dụng)?|loading(?: app(?:lication)?)?)\b[.…' ]*(.*)",text)
+    if not match:return False
+    suffix=match[1]
+    fields=re.findall(r'\b(links|rows|forms)\b',suffix)
+    if sorted(fields)!=['forms','links','rows']:return False
+    return not re.sub(r'\b(?:links|rows|forms)\b|\[\]|[\s:\-]', '', suffix)
+
+
+async def recover_browser(delivery,planner,audit,fn,value,remaining):
+    """One read-only probe of the original landing page per task, with no LLM call."""
+    if fn not in ('python','shell') or not loading_shell(value):
+        return ''
+    if delivery.gui or delivery.guided or getattr(getattr(delivery,'ledger',None),'interrupted',False):
+        return ''
+    if delivery.browser_available:
+        planner.need_browser=True
+        return 'Trang chưa có dữ liệu. Dùng browser_step mode read, không gửi lại giao dịch.'
+    if audit.get('spa_probe') or remaining<65:
+        return ''
+    url=_entry(delivery.env.task)
+    if not url or urlsplit(url).path.strip('/').casefold() not in ('','admin','erp','quan-ly','home','index','dashboard'):
+        return ''
+    if not getattr(delivery.env,'web_helper',False):
+        audit['spa_probe']='no_helper'
+        return 'Chưa khởi tạo được phiên web. Kiểm tra tài liệu hoặc nguồn đọc khác, không gửi giao dịch hoặc báo đã lưu.'
+    if getattr(delivery.env,'spa_probe',None):
+        audit['spa_probe']=delivery.env.spa_probe
+        return 'Đã thử trình duyệt một lần. Chuyển nguồn đọc, không lặp tải trang hoặc xác nhận giao dịch.'
+    audit['spa_probe']='unavailable'
+    delivery.env.spa_probe='unavailable'
+    # No supplier, page data, previous tool code or transaction is replayed.
+    source=_BROWSER+"\n_supplier=''\n_check_promos=False\n"
+    command=actions.program(f"source={source!r}\nsupplier=''\ncheck_promos=False\n"+_RENDER)
+    try:
+        raw=await delivery.env._exec(command,seconds=21)
+        if not raw.startswith('BDBROWSER ') or len(raw)>5400:raise ValueError()
+        preview=json.loads(raw.split(' ',1)[1])
+        if not _readable_preview(preview):raise ValueError()
+    except (OSError,ValueError,RuntimeError,TimeoutError,TypeError,AttributeError):
+        return 'Chưa mở được trình duyệt. Không đọc lặp HTML trống. Kiểm tra nguồn còn lại, không đoán hay báo đã lưu.'
+    delivery.browser_available=True
+    delivery.env.tools.append(browser_tool())
+    if delivery.packet:delivery.packet.spa=True
+    planner.need_browser=True
+    audit['spa_probe']='ready'
+    delivery.env.spa_probe='ready'
+    return 'Trang dùng JavaScript. Dùng browser_step mode read để đọc biểu mẫu thật. Không gửi lại giao dịch.'
+
+
 def browser_tool():
     from .special import _tool
     return _tool("browser_step",
-        'Mở trang JavaScript bằng phiên có sẵn. Mỗi lượt mở lại trang ban đầu, chạy chuỗi thao tác rồi in chữ, nút và tên trường hiển thị. '
+        'Mở giao diện bằng phiên có sẵn. Gom nhiều menu và inspect trong một lượt. Mỗi lượt bắt đầu từ trang chủ. '
         'mode=read chỉ xem, có thể mở menu và biểu mẫu, chặn giao dịch. mode=commit dùng duy nhất khi đã xem mẫu và phải gửi. '
         'steps_json là chuỗi mảng JSON. Ví dụ [["menu","Hộp thư"],["click","M-123"],["click","Trả lời"],["inspect"]]. '
         'Khi đủ căn cứ, mở lại đến cùng biểu mẫu, dùng ["fill","tên trường","nội dung"], ["select","tên trường","nhãn lựa chọn"], '
-        'rồi ["submit","Gửi"] ở cuối. Phải đọc lại dữ liệu đã lưu bằng một lượt read. Không tự nạp phiên.',
-        {"mode":{"type":"string","enum":["read","commit"]},"steps_json":{"type":"string"}},
+        'rồi ["submit","Gửi"] ở cuối. Với commit, thêm readback_json là chuỗi các bước chỉ đọc để tự mở lại bảng kết quả, ví dụ [["menu","Hộp thư"],["click","Thư đã gửi"]].',
+        {"mode":{"type":"string","enum":["read","commit"]},"steps_json":{"type":"string"},"readback_json":{"type":"string"}},
         ["mode","steps_json"])
 
 def browser_steps(args):
     from .report_shape import strict_json
-    if not isinstance(args,dict) or set(args)!={"mode","steps_json"} or args["mode"] not in ("read","commit"):
+    if not isinstance(args,dict) or set(args)-{"readback_json"}!={"mode","steps_json"} or args["mode"] not in ("read","commit"):
         raise ValueError("Cần mode, steps_json")
+    if "readback_json" in args:
+        if args['mode']!='commit':raise ValueError("Chỉ đọc lại sau commit")
+        browser_steps({'mode':'read','steps_json':args['readback_json']})
     steps=strict_json(args["steps_json"])
     if not isinstance(steps,list) or not 1<=len(steps)<=20:raise ValueError("Cần 1–20 thao tác")
     for i,op in enumerate(steps):
@@ -907,7 +991,15 @@ def unique(loc):
     if loc.count()!=1:raise ValueError("Không có đúng một điều khiển hiển thị")
     return loc
 def show(page):
-    print(text(page)[:3700])
+    body=text(page)
+    print(body[:3700])
+    if re.search(r'\bPC-\d+\b',body):
+        from bdweb import _text
+        rows=page.locator("main table:visible tbody tr:visible").evaluate_all(
+            "rs=>rs.slice(0,48).map(r=>Array.from(r.cells).filter(c=>c.getClientRects().length).map(c=>c.innerText))")
+        for row in rows:
+            cells=[_text([v]) for v in row]
+            if any(re.fullmatch(r'PC-\d+',v) for v in cells):print('Dòng phiếu\t'+'\t'.join(cells))
     controls=page.locator("input:visible,textarea:visible,select:visible,button:visible").evaluate_all("""els=>els.filter(e=>e.type!=='password' && !/token|csrf|session|secret|passwd/i.test(e.name||'')).slice(0,30).map(e=>[e.tagName,e.name,e.placeholder||e.getAttribute('aria-label')||'',e.tagName==='BUTTON'?e.innerText.trim():''])""")
     print("Điều khiển [loại, name, gợi ý, nhãn nút]",json.dumps(controls,ensure_ascii=False)[:2100])
 with browser(read_only=not commit) as p:
@@ -953,4 +1045,70 @@ async def browser_step(env,args):
     except (ValueError,TypeError,KeyError,RecursionError):
         return "Sai thao tác trang. Dùng đúng steps_json, một submit cuối chuỗi commit. Không gửi lại khi chưa kiểm tra."
     code=f"steps={steps!r}\ncommit={args['mode']=='commit'!r}\n"+_PAGE_ACTIONS
+    return await env.call("python",dict(code=code))
+
+_STATIC_ACTIONS=r'''
+import json,re,sys
+sys.path.insert(0,"/tmp")
+import bdweb as w
+def show(p):
+    safe=lambda s:not re.search('password|token|secret|session|csrf|passwd',s,re.I)
+    controls=[(f['method'],[(k,t) for k,t in f['fields'] if t!='hidden' and safe(k)],
+               [b[0] for b in p.buttons[i]]) for i,f in enumerate(p.forms)]
+    # Only the specialist / exact detail view may certify larger tables.
+    rows=[]
+    seen=set()
+    page=p
+    while True:
+        seen.add(page.url)
+        rows.extend(page.rows)
+        if not page.next and len(rows)<=70:break
+        if len(rows)>=70 or len(seen)>=3 or page.next in seen:
+            print('BẢNG CHƯA ĐỦ. Mở chi tiết bằng click đúng mã, không kết luận từ bản xem trước.')
+            rows=rows[:18]
+            break
+        page=w.read(page.next)
+    print(p.text[:1100] if rows else p.text[:3200])
+    for cells,_ in rows:
+        prefix='Dòng phiếu\t' if any(re.fullmatch(r'PC-\d+',v) for v in cells) else ''
+        print(prefix+'\t'.join(cells))
+    print("Điều khiển [phương thức, trường, nút]",json.dumps(controls,ensure_ascii=False)[:1700])
+p=w.read()
+fields={}
+for op in steps:
+    if op[0]=='inspect':
+        show(p)
+    elif op[0] in ('click','menu'):
+        if fields:raise ValueError('Fields belong to prior page')
+        label=op[1].strip().casefold()
+        if op[0]=='menu':p=w.read()
+        targets={url for text,url in p.links if text.casefold()==label}
+        if not targets and op[0]=='click' and re.fullmatch(r'[\w]+[-/][\w/-]+',label):
+            seen={p.url}
+            while p.next and p.next not in seen and len(seen)<30:
+                p=w.read(p.next)
+                seen.add(p.url)
+                targets={url for text,url in p.links if text.casefold()==label}
+                if targets:break
+        if len(targets)!=1:raise ValueError('Không thấy liên kết duy nhất, kiểm tra menu và mã.')
+        p=w.read(next(iter(targets)))
+    elif op[0] in ('fill','select'):
+        if not commit or op[1] in fields:raise ValueError('Ambiguous field')
+        fields[op[1]]=op[2]
+    elif op[0]=='submit':
+        if not commit:raise ValueError('Read only')
+        (idx,key,value),=[(i,k,v) for i,f in enumerate(p.forms) if f['method']=='POST'
+                          and sorted(fields)==sorted(n for n,t in f['fields'] if t not in ('hidden','submit','button'))
+                          for label,k,v in p.buttons[i] if label==op[1]]
+        if key:
+            if key in fields:raise ValueError('Ambiguous control')
+            fields[key]=value
+        p=w.submit(p,idx,fields)
+if steps[-1][0]!='inspect':show(p)
+'''
+
+async def static_step(env,args):
+    try:steps=browser_steps(args)
+    except (ValueError,TypeError,KeyError,RecursionError):return 'Sai thao tác trang. Lệnh chưa gửi.'
+    code=f"steps={steps!r}\ncommit={args['mode']=='commit'!r}\n"+_STATIC_ACTIONS
     return await env.call("python",dict(code=code))

@@ -415,6 +415,35 @@ class Workflow:
             shot=await self.click(target)
             self.after.extend([text('Sau khi xử lý '+key),voucher_screen.picture(self.frame['summary'])])
 
+    async def reread_saved_table(self):
+        """When no filter is visible, use a positive save notice and a fresh table.
+        Do not type into an unidentified field, resubmit, or rely on draft rows.
+        """
+        from .voucher_rules import observed_payments,same_line,amount
+        require(self.sent==self.scope.keys()==self.result.keys(),'Chưa đủ phiếu đã gửi')
+        def notice():
+            return any(re.search(r'^(?:da luu(?: thanh cong)?|luu thanh cong|cap nhat thanh cong)(?:[.! ]|$)',plain(t))
+                       for x,y,t in self.rows if 90<y<680)
+        persisted=notice()
+        fresh=await self.read('wait')
+        require(persisted or notice(),'Thiếu bằng chứng lưu, không gửi lại')
+        require(not any(re.search(r'chua luu|loi khi luu|luu that bai',plain(t)) for _,_,t in self.rows),
+                'Bảng có thay đổi chưa lưu')
+        observed=observed_payments(self.rows,self.dept)
+        require(not visible_conflicts(self.rows,self.result),'Trạng thái sau lưu khác quyết định')
+        for key,decision in self.result.items():
+            positions=[y for x,y,s in self.rows if x<165 and 94<y<685 and s==key]
+            require(len(positions)==1,'Thiếu hoặc lặp mã sau lưu')
+            line=same_line(self.rows,positions[0])
+            require(amount(' '.join(t for _,_,t in line))==self.scope[key],'Sai số tiền sau lưu')
+            if decision=='APPROVE':
+                require(observed.get(key) in ('dd','da duyet'),'Chưa xác nhận duyệt')
+            else:
+                require(observed.get(key) in ('tc','tu choi') and any(
+                    x>550 and normalize_label(t)==normalize_label(decision) for x,_,t in line),'Sai lý do sau lưu')
+        self.info['readback']='saved_table'
+        self.after.extend([text('Thông báo lưu và bảng vừa đọc lại. Đối chiếu từng mã, phòng, số tiền, TT và lý do.'),fresh])
+
     async def do_inline(self):
         require(await self.restore_list(),'Danh sách đã thay đổi')
         header=point(self.rows,r'^so ct$')
@@ -452,7 +481,8 @@ class Workflow:
                 await self.read('key',key='Home')
                 search=point(self.rows,r'^loc\b')
                 apply=point(self.rows,r'^ap dung$')
-            require(search and apply and 145<apply[0]-search[0]<350 and abs(search[1]-apply[1])<10,'Thiếu bộ lọc')
+            if not (search and apply and 145<apply[0]-search[0]<350 and abs(search[1]-apply[1])<10):
+                return await self.reread_saved_table()
             await self.group([[(search[0]+apply[0])//2,apply[1]],['key','ctrl+a'],['type',key],list(apply)])
             shot=await self.read()
             require(contains_key(self.rows,key,92,685),'Chưa thấy mã sau lọc')
