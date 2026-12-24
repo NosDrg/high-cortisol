@@ -104,10 +104,23 @@ class Session:
     async def pair(self,label,schema,evidence,normalize=lambda x:x):
         # Independent reads do not receive one another's proposed values.
         choices={}
+        hint=''
+        last_err=None
         for i in range(4):
             if i:self.stats['requested']+=1
             try:
-                data=normalize(await self.ask(label,('Đọc lại từ đầu, kiểm tra ngoại lệ. ' if i else '')+schema,evidence))
+                raw=await self.ask(label,('Đọc lại từ đầu, kiểm tra ngoại lệ. ' if i else '')+schema+hint,evidence)
+                try:
+                    data=normalize(raw)
+                except (ValueError,KeyError,TypeError,IndexError) as exc:
+                    err=str(exc)[:180] or type(exc).__name__
+                    if i:self.stats['uncertain']+=1
+                    if err==last_err:break
+                    last_err=err
+                    hint=f' Lần trước bị từ chối vì: {err}. Sửa đúng lỗi này và trả lại JSON hợp lệ.'
+                    continue
+                last_err=None
+                hint=''
                 key=encode(_canon(data))
             except (ValueError,KeyError,TypeError,IndexError):
                 if i and not self._last_timeout:self.stats['uncertain']+=1

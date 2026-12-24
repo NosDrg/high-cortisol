@@ -1,6 +1,6 @@
 """Reviewed desktop paths. Read only pixels and use ordinary application controls."""
 from datetime import datetime
-import re
+import base64,io,re
 from . import safety,desk_mail
 from .reviewed import require,encode
 
@@ -47,8 +47,22 @@ def reconcile(data):
     require(len(short)==1 and billed==number(data['subtotal']),'Thiếu đúng một dòng và khớp tổng tiền hàng')
     return [short[0][0],str(short[0][1]),str(subtotal*(100+vat)//100)]
 
+def _is_blank(img):
+    try:
+        from PIL import Image,ImageStat
+        url=img.get('image_url',{}).get('url','')
+        if ',' not in url:return False
+        im=Image.open(io.BytesIO(base64.b64decode(url.split(',',1)[1]))).convert('L')
+        st=ImageStat.Stat(im)
+        return st.extrema[0][1]<=8 or st.stddev[0]<2.0
+    except Exception:
+        return False
+
 async def viewer(s,opening):
     first=safety.pictures(opening)[-1]
+    for _ in range(3):
+        if not _is_blank(first):break
+        first=(await see(s,['wait'],['view']))[-1]
     layout=await s.ask('viewer_next','Bước này CHỈ tìm tọa độ nút Trang sau/Trang tiếp để lật sang trang 2 (CHƯA cần tính hay trả lời đáp án biểu mẫu cuối). Trả {"next":[x,y]} là tọa độ tâm nút trên màn hình 1280x800, đặt ready=true khi thấy nút chuyển trang.',[first])
     pt=position(layout['next'])
     require(pt[1]<100 or pt[1]>700,'Chưa nhận diện thanh công cụ')
