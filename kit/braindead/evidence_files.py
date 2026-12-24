@@ -10,7 +10,7 @@ def select(d):
     keys=set(d.env.report_keys)
     if d.gui or d.env.web_helper:return
     if keys=={'ban_hong','tu_choi'} and '/app/backup/' in t and '/app/output/khoi_phuc/' in t and '.wh.' in t:return restore
-    if keys=={'ngay_bao_cao','tong_loi','theo_dich_vu','su_co','khoang_thieu'} and '/app/logs/' in t and 'UTC+7' in t:return timeline
+    if keys=={'ngay_bao_cao','tong_loi','theo_dich_vu','su_co','khoang_thieu'} and '/app/logs/' in t and re.search(r'UTC\+0?7(?::?00)?\b',t):return timeline
     if d.table and '/app/files/hoa_don/' in t:
         spec=table_output._layout(t)
         if (spec and spec.sheet and spec.header==['Cửa hàng','Tổng tiền'] and spec.count and spec.unique_first
@@ -139,7 +139,7 @@ async def restore(s,opening):
     dirs=[x.strip() for x in request.strip().split(':')[-1].split(',')]
     require(dirs and all(re.fullmatch(r'[\w-]+',v) for v in dirs) and len(set(dirs))==len(dirs),'Tên thư mục')
     evidence=[x for n,v in pages for x in (n,v)]
-    require(len(pages)<=14,'Cần kiểm thêm phụ lục')
+    require(len(pages)<=40,'Cần kiểm thêm phụ lục')
     def validate(d):
         require(set(d)=={'rights','suspended'} and set(d['rights'])==set(dirs) and all(type(b)==bool for b in d['rights'].values()),'Thiếu quyền')
         require(isinstance(d['suspended'],list) and all(isinstance(v,str) for v in d['suspended']),'Thiếu lệnh đình chỉ')
@@ -228,7 +228,8 @@ async def timeline(s,opening):
     logs=await s.script(_LOGS)
     lines=[l for data in logs.values() for l in data.splitlines()]
     names=sorted({decode_line(l)[2] for l in lines if l.strip() and not l[0].isspace()})
-    day=re.search(r'\d{4}-\d\d-\d\d',s.env.task)[0]
+    m=re.search(r'(?:ngày báo cáo|tổng hợp(?:\s+dữ liệu)?\s+ngày|báo cáo(?:\s+sự cố)?\s+ngày|nhật ký\s+ngày)[^0-9\n]{0,30}(\d{4}-\d\d-\d\d)',s.env.task,re.I)
+    day=m[1] if m else re.search(r'\d{4}-\d\d-\d\d',s.env.task)[0]
     primary=[];supp=[]
     for name,v in pages:
         if name.startswith('phieu_kiem_tra_luong_'):

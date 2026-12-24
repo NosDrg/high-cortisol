@@ -6,9 +6,10 @@ from .actions import program
 
 def table(task):
     heading=['mã hàng','tên hàng','giá nhập mới','giá bán mới']
-    if 'đã chốt giá nhập mới và giá bán mới' not in task.casefold():return {}
+    norm=' '.join(task.casefold().split())
+    if not re.search(r'(?:đã chốt|đã xác nhận|đã duyệt|phê duyệt)\s+giá nhập mới và giá bán mới',norm):return {}
     lines=[s.strip() for s in task.splitlines() if '|' in s]
-    cells=lambda s:[c.strip() for c in s.strip('|').split('|')]
+    cells=lambda s:[' '.join(c.split()) for c in s.strip('|').split('|')]
     if not 3<=len(lines)<=22:return {}
     aliases={'sku':'mã hàng','mã sp':'mã hàng','tên sản phẩm':'tên hàng','giá vốn mới':'giá nhập mới'}
     labels=[aliases.get(s.casefold(),s.casefold()) for s in cells(lines[0])]

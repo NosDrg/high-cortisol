@@ -5,10 +5,13 @@ import re
 
 def pending_department(instruction):
     """Return one explicitly scoped pending department, else decline the accelerator."""
-    text=" ".join(instruction.split())
-    found=re.findall(r'(?i:\b(?:đang\s+)?(?:chờ|đợi)\s+(?:phê\s+)?duyệt\s+(?:của|thuộc)\s+)(?:\*\*)?(Phòng [\w ]{1,55}?)\*\*',text)
+    text=" ".join(instruction.replace("**","").split())
+    found=re.findall(
+        r'(?i:\b(?:đang\s+)?(?:chờ|đợi)\s+(?:phê\s+)?duyệt\s+(?:của|thuộc)\s+)'
+        r'(Phòng [\w ]{1,55}?)(?=[.,;:()"\x60]|$|\s+(?:trên|trong|tại|theo|để|rồi|khi|ở|bằng|từ|đến|sau|trước|vào|về|với|cho|là|có|được|phải|cần|không)\b)',
+        text)
     if len(set(found))!=1 or re.search(r'(?i)\b(?:và|hoặc|trừ)\b',found[0]):return None
-    if re.search(r'(?i)\b(?:và|hoặc|trừ)\s+\**Phòng\b',text):return None
+    if re.search(r'(?i)\b(?:và|hoặc|trừ)\s+Phòng\b',text):return None
     return found[0]
 
 

@@ -31,7 +31,7 @@ def item_code(s):
 def reconcile(counts,book,transfers,cutoff,policy):
     rates={}
     for k,v in re.findall(r"(?m)^[ \t]*([^\d\s%][^\r\n%]*?)[ \t]+(\d+(?:[.,]\d+)?)%[ \t]*\r?$",policy):
-        key=k.strip().casefold()
+        key=" ".join(k.split()).casefold()
         rate=Decimal(v.replace(",","."))/100
         require(rate<=1 and rates.get(key,rate)==rate,"Mức hao hụt không hợp lệ hoặc mâu thuẫn")
         rates[key]=rate
@@ -51,7 +51,7 @@ def reconcile(counts,book,transfers,cutoff,policy):
                 before[key]-=sign*number(qty)
     out=[]
     for key,physical in counts.items():
-        rate=rates.get(book[key]["category"].casefold(),Decimal(0))
+        rate=rates.get(" ".join(book[key]["category"].split()).casefold(),Decimal(0))
         limit=int(number(before[key])*rate) if book[key]["unit"].casefold()=="kg" else 0
         delta=number(physical)-before[key]
         if delta:
@@ -144,7 +144,8 @@ def receiving(sheets,orders,policy,total_required):
                     if diff>0:
                         changes.append(dict(phieu_giao=no,ma_hang=sku,loai=kind,so_luong=diff))
             shortage=any(x['ordered']>x['received']+quantities.get(k,0) for k,x in lines.items())
-            close=bool(slip['last'] and shortage and "Đóng đơn mua" in policy)
+            forbid_close=bool(re.search(r'(?i)không\s+(?:được\s+)?(?:bấm\s+|nhấn\s+|chọn\s+)?[“"\'\x60]?đóng\s+đơn\s+mua',policy))
+            close=bool(slip['last'] and shortage and "Đóng đơn mua" in policy and not forbid_close)
             plans.append(dict(po=key,no=no,qty={k:v for k,v in quantities.items() if v},close=close))
     result={"chenh_lech":changes,"tu_choi":reject}
     if total_required:

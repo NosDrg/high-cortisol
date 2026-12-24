@@ -84,7 +84,7 @@ def evidence_problem(book,obj,observations,writes):
                 return 'Chưa thấy trạng thái đã lưu của '+key
             reason=row.get('reason_code')
             if row['status']=='Từ chối':
-                if not isinstance(reason,str) or not reason.strip() or not exact(text,reason):
+                if not isinstance(reason,str) or not reason.strip() or not any(exact(v,reason) for v in lines):
                     return 'Thiếu lý do của '+key
                 if not re.search(r'(?i)đã gửi|trả lời thư|in reply to|sent mail',text):
                     return 'Cần đối chiếu thư đi sau khi từ chối.'

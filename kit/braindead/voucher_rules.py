@@ -65,7 +65,7 @@ def require(condition,description):
 
 
 def amount(line):
-    values=re.findall(r'(?<!\d)\d{1,3}(?:[.,]\d{3})+(?!\d)',line)
+    values=re.findall(r'(?<![\d-])(?:-)?\d{1,3}(?:[.,]\d{3})+(?!\d)',line)
     require(len(values)==1,'Không xác định duy nhất số tiền')
     return int(re.sub('[.,]','',values[0]))
 

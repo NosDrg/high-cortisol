@@ -6,6 +6,7 @@ import secrets
 from pathlib import PurePosixPath
 from . import special
 from .report_shape import AMOUNT_FIELDS, json_shape
+import csv, hashlib, json, math, zipfile
 
 
 def clip(s, n=11000):
@@ -38,7 +39,7 @@ def program(code, *, isolated=False, site_packages=False):
 # Run inside the task container only. Do not import packages from the working
 # directory, follow links, create output folders or echo the contents of files.
 _CHECK = r"""
-import csv, json, math, zipfile
+import csv, hashlib, json, math, zipfile
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -102,26 +103,51 @@ def check_file(p):
         check_json(data)
     elif suffix == ".csv":
         with p.open(encoding="utf-8-sig", newline="") as f:
-            width = count = 0
-            for row in csv.reader(f, strict=True):
-                if not any(cell.strip() for cell in row):
-                    continue
-                if not width:
-                    width = len(row)
-                require(len(row) == width, "uneven CSV columns")
-                count += 1
-        require(count > 0, "empty CSV")
-        require(count > 1 or policy.get("single_csv"), "CSV header without records")
+            rows = [row for row in csv.reader(f, strict=True) if any(cell.strip() for cell in row)]
+        require(rows, "empty CSV")
+        width = len(rows[0])
+        for row in rows:
+            require(len(row) == width, "uneven CSV columns")
+        require(len(rows) > 1 or policy.get("single_csv"), "CSV header without records")
+        if policy.get("no_header") and policy.get("csv_cols"):
+            cols = policy["csv_cols"]
+            require([c.strip().lower() for c in rows[0]] != cols, "unexpected CSV header")
+            require(width == len(cols), "wrong CSV column count")
+        if len(rows) > 1:
+            hdr = [c.strip().lower() for c in rows[0]]
+            for idx, col in enumerate(hdr):
+                if col in ("so_tien", "tong_tien", "so_tien_duyet", "tong_ca_ba_hoa_don"):
+                    for row in rows[1:]:
+                        val = row[idx].strip()
+                        if val.startswith("-") and val[1:].isdigit() and int(val) < 0:
+                            raise ValueError("negative amount in CSV")
     elif suffix == ".txt":
-        with p.open(encoding="utf-8-sig") as f:
-            require(any(line.strip() for line in f), "empty text")
+        lines = [line.strip() for line in p.read_text(encoding="utf-8-sig").splitlines() if line.strip()]
+        require(lines, "empty text")
+        if policy.get("txt_keys"):
+            kv = {}
+            for line in lines:
+                if "=" in line:
+                    k, v = line.split("=", 1)
+                    kv[k.strip()] = v.strip()
+            missing = [k for k in policy["txt_keys"] if not kv.get(k)]
+            require(not missing, "missing txt keys: " + ", ".join(missing))
     elif suffix == ".xlsx":
-        with p.open("rb") as f, zipfile.ZipFile(f) as z:
-            workbook = ET.fromstring(z.read("xl/workbook.xml"))
-            require(workbook.tag.split("}")[-1] == "workbook" and
-                    workbook.find("{*}sheets/{*}sheet") is not None, "invalid workbook")
-            require(any(n.startswith("xl/worksheets/") and n.endswith(".xml")
-                        for n in z.namelist()), "missing worksheet")
+        with p.open("rb") as f:
+            digest = hashlib.sha256(f.read()).hexdigest()
+            f.seek(0)
+            with zipfile.ZipFile(f) as z:
+                workbook = ET.fromstring(z.read("xl/workbook.xml"))
+                require(workbook.tag.split("}")[-1] == "workbook" and
+                        workbook.find("{*}sheets/{*}sheet") is not None, "invalid workbook")
+                require(any(n.startswith("xl/worksheets/") and n.endswith(".xml")
+                            for n in z.namelist()), "missing worksheet")
+        src_dir = Path("/app/files")
+        if src_dir.is_dir() and not src_dir.is_symlink():
+            for src in src_dir.iterdir():
+                if not src.is_symlink() and src.is_file() and src.suffix.lower() == ".xlsx":
+                    with src.open("rb") as sf:
+                        require(hashlib.sha256(sf.read()).hexdigest() != digest, "unchanged workbook")
 
 def check_target(name):
     p = Path(name)
@@ -229,6 +255,14 @@ class Container:
         if re.search(r"(?:không (?:cần |có |ghi )?(?:dòng )?tiêu đề|(?:without|no) (?:a )?header|"
                      r"headerless|chỉ (?:cần |ghi )?(?:dòng )?tiêu đề|header only)",self.task,re.I):
             metadata["single_csv"] = True
+        txt_keys = re.findall(r"`([a-z][a-z0-9_]*)=", self.task)
+        if txt_keys:
+            metadata["txt_keys"] = list(dict.fromkeys(txt_keys))
+        if re.search(r"không (?:cần |có |ghi )?(?:dòng )?tiêu đề", self.task, re.I):
+            metadata["no_header"] = True
+            m = re.search(r"theo khuôn\s+[`'\"]?([a-z0-9_]+(?:,[a-z0-9_]+)+)[`'\"]?", self.task, re.I)
+            if m:
+                metadata["csv_cols"] = [c.lower() for c in m.group(1).split(",")]
         if metadata:
             keys[None] = metadata
         src = "targets=" + repr(self.artifacts) + "\nreport_keys=" + repr(keys) + "\n" + _CHECK

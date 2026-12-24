@@ -92,7 +92,8 @@ for code in sorted(data,key=lambda k:data[k][-1]):
     if name in bad or name in suspended:continue
     if kind=='TOAN_PHAN' and not parent:chains[code]=[name]
     if kind=='GIA_TANG' and parent in chains:chains[code]=chains[parent]+[name]
-chain=max(chains.values(),key=lambda names:tuple(next(v[3] for v in data.values() if v[0]==name) for name in names))
+date_of=lambda name:next(v[3] for v in data.values() if v[0]==name)
+chain=max(chains.values(),key=lambda names:(date_of(names[0]),date_of(names[-1])))
 state={}
 for filename in chain:
     with tarfile.open(root/filename,'r:gz') as tf:
