@@ -19,20 +19,12 @@
 
 ## Quy trình
 
-```mermaid
-flowchart TD
-    scope["Đọc đề và xác định phạm vi"] --> plan["Lập kế hoạch và đối chiếu<br/>với dữ liệu gốc"]
-    plan -->|Đủ căn cứ| act["Thao tác trên ứng dụng<br/>hoặc tạo tệp"]
-    plan -->|Thiếu căn cứ| evidence["Bổ sung bằng chứng"]
-    evidence --> plan
-    act --> check{"Kết quả đọc lại<br/>khớp với đề?"}
-    check -->|Đúng và đủ| done(["Hoàn thành"])
-    check -->|Còn mục chưa xử lý| plan
-    check -->|Chưa xác nhận được| hold["Chặn gửi lại giao dịch"]
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/workflow-dark.png">
+  <img src="docs/workflow.png" width="868" alt="Agent lập kế hoạch, đối chiếu dữ liệu, thực hiện rồi đọc lại kết quả. Nếu thiếu dữ liệu hoặc còn mục chưa xử lý, agent quay lại lập kế hoạch. Nếu chưa xác nhận được giao dịch, agent chặn gửi lại.">
+</picture>
 
-    style done fill:#dcfce7,stroke:#15803d,color:#14532d
-    style hold fill:#fef3c7,stroke:#b45309,color:#78350f
-```
+[Bản vẽ Excalidraw](docs/workflow.excalidraw) · [Nền sáng](docs/workflow.png) · [Nền tối](docs/workflow-dark.png)
 
 1. [Lập kế hoạch](kit/braindead/engine.py) theo yêu cầu và xác định từng đối tượng cần xử lý.
 2. [Đối chiếu phương án](kit/braindead/safety.py) với chứng từ gốc trước khi thao tác.
