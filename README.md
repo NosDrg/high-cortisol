@@ -4,7 +4,7 @@
 
 **high-cortisol** là bộ điều khiển (harness) giúp mô hình VNPT AI đọc chứng từ, thao tác trên web hoặc máy tính ảo và kiểm tra kết quả đã lưu.
 
-**Ví dụ từ bài thử công tác phí trên Docker.** Trong 7 phiếu chờ, chỉ 4 phiếu thuộc Phòng Dự án. Agent duyệt 2 phiếu với tổng 9.300.000 đồng, từ chối 2 phiếu quá hạn và giữ nguyên 3 phiếu ngoài phạm vi.
+**[Ví dụ công tác phí trên Docker](#bài-d6-về-công-tác-phí)**. Trong 7 phiếu chờ, chỉ 4 phiếu thuộc Phòng Dự án. Agent duyệt 2 phiếu với tổng 9.300.000 đồng, từ chối 2 phiếu quá hạn và giữ nguyên 3 phiếu ngoài phạm vi.
 
 ## Phạm vi xử lý
 
@@ -21,15 +21,26 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/workflow-dark.png">
-  <img src="docs/workflow.png" width="868" alt="Agent lập kế hoạch, đối chiếu dữ liệu, thực hiện rồi đọc lại kết quả. Nếu thiếu dữ liệu hoặc còn mục chưa xử lý, agent quay lại lập kế hoạch. Nếu chưa xác nhận được giao dịch, agent chặn gửi lại.">
+  <img src="docs/workflow.png" width="934" alt="Agent chọn quy trình chuyên biệt hoặc vòng lặp tổng quát, lập kế hoạch theo từng mục và kiểm duyệt trước khi thực hiện. Sau khi lưu, agent đọc lại kết quả, chặn gửi trùng và đối chiếu đầu ra với yêu cầu.">
 </picture>
 
 [Bản vẽ Excalidraw](docs/workflow.excalidraw) · [Nền sáng](docs/workflow.png) · [Nền tối](docs/workflow-dark.png)
 
-1. [Lập kế hoạch](kit/braindead/engine.py) theo yêu cầu và xác định từng đối tượng cần xử lý.
-2. [Đối chiếu phương án](kit/braindead/safety.py) với chứng từ gốc trước khi thao tác.
-3. [Theo dõi giao dịch](kit/braindead/lifecycle.py) và đọc lại trạng thái sau khi lưu. Khi chưa rõ kết quả, agent chặn gửi lại để tránh trùng.
+1. [Chọn cách xử lý](kit/braindead/engine.py) dựa trên đề, dữ liệu và công cụ có sẵn.
+2. [Kiểm duyệt độc lập](kit/braindead/safety.py) bằng cách đối chiếu quyết định với dữ liệu gốc. Nếu vẫn thiếu căn cứ, agent có thể dừng trước khi ghi.
+3. [Theo dõi từng giao dịch](kit/braindead/lifecycle.py) để phân biệt yêu cầu đã gửi với kết quả đã xác nhận. Khi trạng thái chưa rõ, agent chỉ đọc lại để tránh gửi trùng.
 4. [Kiểm tra đầu ra](kit/braindead/delivery.py) theo đề, từ tệp JSON, Excel đến giá trị lưu trực tiếp trên giao diện.
+
+### Bài D6 về công tác phí
+
+Trong [bài thử trên Docker](docs/kiem-chung-1.9.0.md), đội mô phỏng bước kiểm duyệt. Agent [xử lý từng phiếu](kit/braindead/expense_flow.py) trên bản sao ứng dụng, đọc lại số tiền hoặc mã từ chối và kiểm tra 3 phiếu ngoài phòng vẫn ở trạng thái chờ trước khi ghi báo cáo JSON.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/d6-cong-tac-phi-dark.png">
+  <img src="docs/d6-cong-tac-phi.png" width="934" alt="Trong 7 phiếu chờ, 4 phiếu thuộc Phòng Dự án. Agent duyệt 2 phiếu với tổng 9.300.000 đồng, từ chối 2 phiếu quá hạn và giữ nguyên 3 phiếu ngoài phòng.">
+</picture>
+
+[Bản vẽ Excalidraw của bài D6](docs/d6-cong-tac-phi.excalidraw) · [Nền sáng](docs/d6-cong-tac-phi.png) · [Nền tối](docs/d6-cong-tac-phi-dark.png)
 
 ## Chạy thử
 
