@@ -49,7 +49,7 @@ def reconcile(data):
 
 async def viewer(s,opening):
     first=safety.pictures(opening)[-1]
-    layout=await s.ask('viewer_next','Chỉ đọc trang đầu. Xác định nút Trang sau/Trang tiếp để xem biên bản. Trả {"next":[x,y]} là tọa độ tâm nút trên màn hình 1280x800. Cần thấy hóa đơn trang 1 và đủ các dòng hàng.',[first])
+    layout=await s.ask('viewer_next','Bước này CHỈ tìm tọa độ nút Trang sau/Trang tiếp để lật sang trang 2 (CHƯA cần tính hay trả lời đáp án biểu mẫu cuối). Trả {"next":[x,y]} là tọa độ tâm nút trên màn hình 1280x800, đặt ready=true khi thấy nút chuyển trang.',[first])
     pt=position(layout['next'])
     require(pt[1]<100 or pt[1]>700,'Chưa nhận diện thanh công cụ')
     second=(await see(s,pt))[-1]

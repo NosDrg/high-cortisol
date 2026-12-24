@@ -10,6 +10,12 @@ def require(condition,reason):
 def encode(value):
     return json.dumps(value,ensure_ascii=False,separators=(',',':'),sort_keys=True,allow_nan=False)
 
+def _canon(value):
+    if isinstance(value,str):return ' '.join(value.split())
+    if isinstance(value,list):return [_canon(x) for x in value]
+    if isinstance(value,dict):return {_canon(k) if isinstance(k,str) else k:_canon(v) for k,v in value.items()}
+    return value
+
 def part(value):
     return dict(type='text',text=value)
 
@@ -23,7 +29,9 @@ class Session:
         self.stats=engine.gate.stats
         self.path=[]
         self.started=False
+        self.wrote=False
         self.pending_write=False
+        self._last_timeout=False
         self.index=0
 
     async def script(self,program,seconds=40,packages=False):
@@ -55,6 +63,7 @@ class Session:
             'Giữ nguyên mã và dấu. Dùng số nguyên đồng. Đặt ready=false nếu không thể xác định được.')
         msgs=[dict(role='system',content=system),dict(role='user',content=contents)]
         models={m.split('/')[-1]:m for m in self.e.models}
+        self._last_timeout=False
         for attempt in range(2):
             require(self.index<self.e.max_steps and self.time_left()>12,'Hết thời gian xác minh')
             self.index+=1
@@ -67,7 +76,9 @@ class Session:
             except Exception as ex:
                 if not (isinstance(ex,TimeoutError) or type(ex).__name__=='APITimeoutError'):raise
                 self.e.trace['extra']['model_timeout']=True
+                self._last_timeout=True
                 continue
+            self._last_timeout=False
             step=await self.e.add(response,model)
             step['extra']['phase']=label
             calls=step.get('tool_calls',[])
@@ -93,19 +104,20 @@ class Session:
     async def pair(self,label,schema,evidence,normalize=lambda x:x):
         # Independent reads do not receive one another's proposed values.
         choices={}
-        for i in range(3):
+        for i in range(4):
             if i:self.stats['requested']+=1
             try:
                 data=normalize(await self.ask(label,('Đọc lại từ đầu, kiểm tra ngoại lệ. ' if i else '')+schema,evidence))
-                key=encode(data)
+                key=encode(_canon(data))
             except (ValueError,KeyError,TypeError,IndexError):
-                if i:self.stats['uncertain']+=1
+                if i and not self._last_timeout:self.stats['uncertain']+=1
                 continue
             if key in choices:
                 self.stats['approved']+=1
                 return data
             if choices:self.stats['conflict']+=1
             choices[key]=data
+            if len(choices)>=3:break
         raise ValueError('Các lần đối chiếu chưa thống nhất ở '+label)
 
     async def verify(self,label,expected,evidence,explain):
@@ -118,6 +130,7 @@ class Session:
     def reserve(self,keys):
         require(self.time_left()>16 and not self.pending_write,'Chưa xác nhận thao tác trước hoặc thiếu thời gian')
         self.book.dispatch_group(keys)
+        self.wrote=True
         self.pending_write=True
         self.watch('dispatch '+','.join(keys))
 
@@ -129,6 +142,7 @@ class Session:
     async def save(self,report):
         require(not self.pending_write and not self.book.issue(),'Chưa xác minh đủ giao dịch')
         self.book.expect(report)
+        self.wrote=True
         note=await self.d.write_json(dict(json_text=encode(report)))
         require(note.startswith("Đã lưu JSON"),'Không xác nhận được tệp JSON')
         self.watch('json_readback')
@@ -156,7 +170,7 @@ async def try_route(e,opening):
         await run.finish()
     except (ValueError,KeyError,TypeError,IndexError,AttributeError,TimeoutError,RuntimeError,OSError,OverflowError) as exc:
         e.trace['extra']['check_failure']=str(exc)[:160] if type(exc)==ValueError else type(exc).__name__
-        if not run.started and not run.pending_write and not run.path and not d.ledger.sent:
+        if not run.wrote and not run.pending_write and not d.ledger.sent:
             return False
         await e.save('unverified_ui' if d.gui else 'unverified_decision')
     return True
