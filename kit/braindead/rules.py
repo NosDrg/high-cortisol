@@ -192,7 +192,7 @@ def apply(spec,sources):
     if rank_limits:
         need("rank" in spec and len(rank_limits)==1 and spec.get("limit") in rank_limits,
              "Số dòng xếp hạng chưa khớp quy định")
-    low_first=bool(re.search(r"\b(?:thấp nhất|nhỏ nhất|ít nhất theo|tăng dần|rẻ nhất)\b",quote))
+    low_first=bool(re.search(r"\b(?:thấp nhất|thấp hơn cả|nhỏ nhất|nhỏ hơn cả|ít nhất theo|ít hơn cả|tăng dần|rẻ nhất|rẻ hơn cả)\b",quote))
     if low_first:
         need("rank" in spec and not re.search(r"\b(?:cao nhất|lớn nhất|giảm dần|đứng đầu)\b",quote),
              "Thứ tự xếp hạng chưa rõ")

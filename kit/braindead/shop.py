@@ -105,7 +105,7 @@ def policy_label(label,policy):
     if not isinstance(label,str) or not re.fullmatch(r'[\w][\w ,()/+.-]{1,95}',label):return False
     pattern=r'(?<![\w-])'+re.escape(label)+r'(?![\w-])'
     clauses=[line for line in re.split(r'[.;\n]',policy) if re.search(pattern,line)]
-    return bool(clauses) and not any(re.search(r'không (?:được |cho phép )?hoàn|không chấp nhận|từ chối hoàn',line,re.I) for line in clauses)
+    return bool(clauses) and not any(re.search(r'không (?:được |cho phép |đủ điều kiện )?hoàn|không đủ điều kiện|không chấp nhận|từ chối hoàn',line,re.I) for line in clauses)
 
 def validate(kind,plan,data):
     if not isinstance(plan,dict) or set(plan)!=set(data['records']):
@@ -119,16 +119,27 @@ def validate(kind,plan,data):
         if kind=='refund':
             if set(row)!={'items','reason'} or not isinstance(row['items'],list):
                 raise ValueError('Cần items và reason')
+            order_text=data['records'][key]['order']
             seen=set()
             for item in row['items']:
                 if not isinstance(item,list) or len(item)!=3:raise ValueError("Dòng hoàn tiền cần ba trường")
                 sku,amount,label=item
                 if not isinstance(sku,str) or not re.fullmatch('[A-Za-z0-9_.-]+',sku) or sku in seen or not re.search(
-                    r'(?<![\w.-])'+re.escape(sku)+r'(?![\w.-])',data['records'][key]['order']):
+                    r'(?<![\w.-])'+re.escape(sku)+r'(?![\w.-])',order_text):
                     raise ValueError('Mã hàng sai hoặc trùng')
                 seen.add(sku)
                 if type(amount)!=int or amount<=0 or not policy_label(label,data['policy']):
                     raise ValueError("Kiểm tra số tiền và lý do ghi trên phiếu")
+                sku_lines=[ln for ln in order_text.splitlines() if re.search(r'(?<![\w.-])'+re.escape(sku)+r'(?![\w.-])',ln)]
+                caps=[int(re.sub(r'[.,]','',n)) for ln in sku_lines for n in re.findall(r'(?<![\w-])(?:\d{1,3}(?:[.,]\d{3})+|\d{4,})(?!\w)',ln)]
+                if caps and amount>max(caps):
+                    raise ValueError("Số tiền hoàn vượt quá hạn mức dòng đơn")
+            req_text=data['records'][key].get('request','')
+            if req_text:
+                req_skus={s for s in re.findall(r'\b[A-Z][A-Z0-9_-]*-[A-Z0-9_-]+\b',req_text)
+                          if re.search(r'(?<![\w.-])'+re.escape(s)+r'(?![\w.-])',order_text)}
+                if req_skus-seen and not reason:
+                    raise ValueError('Thiếu lý do từ chối cho sản phẩm không được hoàn')
             if not seen and not reason:raise ValueError('Cần lý do từ chối')
         else:
             fields={'amount','reason'}|({'code'} if kind=='promo' else set())
@@ -414,8 +425,10 @@ def commit_refund(key,row):
                 locate('MOI[GHI_CHU]','note','ghi_chu'):key}
         post(doc,values,[order,sku])
         doc=w.read(doc.url)
-        check(any(order in cells and sku in cells and key in cells and
-                  any(to_int(x)==amt for x in cells) for pg in pages(doc) for cells,_ in pg.rows),'refund readback')
+        matches=[cells for pg in pages(doc) for cells,_ in pg.rows
+                 if order in cells and sku in cells and key in cells and reason in cells
+                 and any(re.fullmatch(r'[\d., ]+\s*[₫đ]?',x.strip()) and to_int(x)==amt for x in cells)]
+        check(len(matches)==1,'refund readback')
 
 def dynamic():
     global current

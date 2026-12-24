@@ -110,14 +110,20 @@ def _validate(spec, args, text):
             desc = spec.descriptions[j].lower() if j < len(spec.descriptions) else ""
             money = "số nguyên đồng" in desc or (
                 not desc and "tiền" in rows[0][j].lower() and "số nguyên đồng" in text.lower())
-            if money and type(val) is not int:
-                if not isinstance(val, str) or not re.fullmatch(r"[0-9]{1,15}", val):
-                    raise ValueError(f"Dòng {i+1} cần số tiền nguyên đồng hoặc cụm từ được phép trong đề.")
-                row[j] = int(val)
+            if money:
+                if type(val) is int:
+                    if val < 0:
+                        raise ValueError(f"Dòng {i+1} số tiền không được âm.")
+                else:
+                    if not isinstance(val, str) or not re.fullmatch(r"[0-9]{1,15}", val):
+                        raise ValueError(f"Dòng {i+1} cần số tiền nguyên đồng hoặc cụm từ được phép trong đề.")
+                    row[j] = int(val)
             if "số 0 ở đầu" in desc and not isinstance(val, str):
                 raise ValueError("Giữ mã dưới dạng chuỗi để tránh mất số 0 ở đầu.")
-            if "dd/mm/yyyy" in desc:
-                fmt = "%d/%m/%Y %H:%M" if "hh:mm" in desc else "%d/%m/%Y"
+            if ("dd/mm/yyyy" in desc or "ngày/tháng/năm" in desc or
+                    ("ngày" in rows[0][j].lower() and isinstance(val, str)
+                     and re.fullmatch(r"\d{2}/\d{2}/\d{4}(?: \d{2}:\d{2})?", val))):
+                fmt = "%d/%m/%Y %H:%M" if ("hh:mm" in desc or (isinstance(val, str) and " " in val)) else "%d/%m/%Y"
                 try:
                     valid = isinstance(val, str) and datetime.strptime(val, fmt).strftime(fmt) == val
                 except ValueError:

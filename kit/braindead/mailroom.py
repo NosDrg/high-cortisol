@@ -192,10 +192,17 @@ def messages():
     if not records:raise ValueError('No inbox rows')
     return inbox,records
 
-def sent(inbox,key,addr):
+def sent(inbox,key,addr,title=None,body=None):
     rows=[cells for cells,_ in all_rows(inbox) if cells and key in cells and cells[0]!=key]
     if len(rows)>1 or (rows and addr.casefold() not in [s.strip().casefold() for s in rows[0]]):
         raise ValueError('Wrong recipient or duplicate reply')
+    if rows and len(rows[0])>3:
+        if not any(s.strip().casefold().startswith('re:') for s in rows[0]):
+            raise ValueError('Wrong reply subject')
+        if title and title.casefold() not in [s.strip().casefold() for s in rows[0]]:
+            raise ValueError('Wrong reply subject')
+        if body and len(rows[0])>4 and not any(line.strip().casefold() in ' '.join(rows[0]).casefold() for line in body.splitlines() if line.strip()):
+            raise ValueError('Wrong reply body')
     return bool(rows)
 
 def confirm(p,key):
@@ -231,7 +238,7 @@ def reply(key,body,expected_address=None):
             # The POST may have succeeded. Only reopen the outbox.
             pass
         refreshed=w.read(inbox.url)
-        if sent(refreshed,key,addr):return
+        if sent(refreshed,key,addr,title,body):return
         raise ValueError('Mail not verified')
     raise ValueError('No reply form')
 
@@ -1125,8 +1132,13 @@ def sales_plan(data,requested,today,requires_mail,proof=None):
         if item['create']:rejected.update(set(incoming)&unavailable)
         lines=[[sku,qty,prices[sku][col]] for sku,qty in incoming.items() if sku not in unavailable and qty>0]
         total=sum(qty*price for _,qty,price in lines)
+        mail_text=str(data['mail'][message])
+        quote_only=bool(re.search(r'(?i)\b(?:không|chưa)\s+đặt\b',mail_text) or (
+                        re.search(r'(?i)(?:chỉ\s+hỏi\s+giá|xin\s+báo\s+giá|hỏi\s+giá)',mail_text)
+                        and not re.search(r'(?i)(?:đặt\s+hàng|đặt\s+mua|đặt\s+các\s+mặt\s+hàng|lên\s+đơn|tạo\s+đơn|chốt\s+đơn)',mail_text)))
+        will_create=item['create'] and bool(lines) and not quote_only
         plan[key]=dict(customer=customer,address=address,mail=message,group=group,
-                       create=item['create'] and bool(lines),lines=lines,total=total,
+                       create=will_create,lines=lines,total=total,
                        body=f'Tổng cộng: {total} đ' if requires_mail else '')
     if not plan:raise ValueError('Không có dữ liệu khách')
     return dict(requests=plan,answer=dict(gia_lech=sorted(discrepancies),khong_nhan=sorted(rejected)))
