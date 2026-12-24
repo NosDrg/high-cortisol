@@ -1,6 +1,6 @@
 # high-cortisol · VNPT AI Hackathon 2026 · Track 2
 
-[Bản thử nghiệm v1.9.0](https://github.com/nguyenhungson/high-cortisol/releases/tag/v1.9.0) · [Quy trình chung](#quy-trình) · [Điểm yếu hiện tại](#hạn-chế-chung) · [Hạn chế D1–D6](#hạn-chế-theo-nhóm) · [Cài đặt](docs/huong-dan.md) · [Báo cáo kiểm thử](docs/kiem-chung-1.9.0.md)
+[Bản thử nghiệm v1.9.0](https://github.com/nguyenhungson/high-cortisol/releases/tag/v1.9.0) · [Quy trình chung](#quy-trình) · [Điểm yếu hiện tại](#hạn-chế-chung) · [Hạn chế D1–D6](#hạn-chế-theo-nhóm) · [Rủi ro overfit](#rủi-ro-overfit) · [Cài đặt](docs/huong-dan.md) · [Báo cáo kiểm thử](docs/kiem-chung-1.9.0.md)
 
 **high-cortisol** là bộ điều khiển (harness) giúp mô hình VNPT AI đọc chứng từ, thao tác trên web hoặc máy tính ảo và kiểm tra kết quả đã lưu.
 
@@ -66,6 +66,39 @@ Các phép thử dùng mô hình, giao diện hoặc dữ liệu giả lập. L�
 | [D4 · Tài liệu và biểu mẫu](docs/workflows/d4.md#hạn-chế) | Agent báo xong cả 6 bài dù 3 CSV phiếu thu ghi tiền âm, 2 công văn thiếu trường và 1 CSV chứa dữ liệu ngoài nguồn. | Nhánh tổng hợp theo cửa hàng nhận tối đa 16 ảnh. [Đối chiếu nhập kho](kit/braindead/visible_flow.py#L35-L48) yêu cầu đúng một mặt hàng nhận thiếu. |
 | [D5 · Hồ sơ và thư](docs/workflows/d5.md#hạn-chế) | Bước kiểm phạm vi chấp nhận 2 trong 3 hồ sơ khi mô hình cũng khai tổng là 2. [Hàm kiểm thư trên web](kit/braindead/mailroom.py#L195-L199) vẫn chấp nhận thư sai nội dung nếu đúng mã tham chiếu và người nhận. | Nhánh hồ sơ trên GUI nhận tối đa 6 yêu cầu và 7 thư. Hộp thư đi trên giao diện thử nghiệm không hiện lại toàn văn. |
 | [D6 · Hoàn tiền và công nợ](docs/workflows/d6.md#hạn-chế) | [Hàm tạo báo cáo](kit/braindead/shop.py#L170-L180) trả `DONE` khi kế hoạch chỉ hoàn 1 trong 2 sản phẩm và bỏ trống lý do. Trong thử nghiệm 5 khách và 5 đơn, sau một lần chờ quá hạn, agent xác nhận đủ 5 giao dịch nhưng hết lượt ghi JSON. | [Nhánh công nợ](kit/braindead/visible_flow.py#L226-L275) nhận tối đa 6 đơn. Nếu 6 đơn thuộc 5 khách, nhánh này cần ít nhất 26 lượt, vượt mức mặc định 24. |
+
+### Rủi ro overfit
+
+**Một số nhánh của v1.9.0 phụ thuộc vào cách viết và bố cục của đề public.** Chỉ đổi `UTC+7` thành `UTC+07:00` đã khiến cả 4 đề nhật ký mất nhánh phân tích chuyên biệt. Trong phép thử kiểm kê, một dấu cách khác kiểu còn làm đổi kết quả phân loại.
+
+| Nhóm | Điều đã tái hiện ngoại tuyến | Rủi ro khi gặp đề mới |
+|---|---|---|
+| D1 · Giá và kho | Sổ ghi 100 kg, thực tế có 98 kg, định mức hao hụt 2%. Chỉ thay dấu cách sau dấu phẩy trong “Đường, bột rời” bằng `U+00A0` khiến [hàm đối chiếu](kit/braindead/stock.py#L31-L60) đổi từ `TRONG_DINH_MUC` sang `CHO_XU_LY`. | Tên nhóm nhìn giống nhau nhưng không khớp chính sách. Hàm dùng định mức 0% khi không tìm thấy tên. |
+| D2 · Phê duyệt | Đổi khóa `so_don_duyet` thành `so_don_da_duyet` khiến [bộ nhận diện](kit/braindead/desk.py#L13-L19) bỏ qua nhánh nghỉ phép ở cả 2 đề. | Tên một trường trong báo cáo có thể quyết định cách agent thao tác trên ứng dụng. |
+| D3 · Tệp và nhật ký | Đổi tên thư mục đích ở 3 đề sao lưu khiến [bộ chọn nhánh](kit/braindead/evidence_files.py#L8-L17) bỏ qua `restore`. | Cùng dữ liệu và quy tắc khôi phục, đường dẫn mới có thể khiến agent phải tự dựng lại các bước kiểm tra. |
+| D4 · Chứng từ | Diễn đạt lại yêu cầu làm tròn khiến [nhánh đối chiếu](kit/braindead/visible_flow.py#L10-L19) không kích hoạt ở cả 2 đề nhập kho. Khi thử riêng [hàm tính](kit/braindead/visible_flow.py#L35-L48), hàm chấp nhận 1 dòng thiếu và từ chối cả hai trường hợp có 0 hoặc 2 dòng thiếu. | Công cụ xem tài liệu vẫn được chọn dù bước tính chênh lệch tự động bị bỏ qua. |
+| D5 · Đơn hàng và hồ sơ | Đổi tên tệp bảng giá khiến [bộ nhận diện đơn B2B](kit/braindead/mailroom.py#L65-L77) bỏ qua cả 3 đề. Trên màn hình giả lập, dịch các dấu mốc xuống 1 pixel khiến [hàm tìm dòng hồ sơ](kit/braindead/visible_flow.py#L7-L18) thấy 0 thay vì 3 dòng. | Tên tệp hoặc bố cục mới có thể làm mất căn cứ để kiểm tra đủ đơn, hồ sơ và thư cần xử lý. |
+| D6 · Hoàn tiền và công nợ | Đổi `refund_vnd` thành `so_tien_hoan` khiến cả 5 đề hoàn tiền chuyển sang [chỉ đọc](kit/braindead/shop.py#L646-L667). Khi khách có nợ quá hạn và đơn mới khiến dư nợ vượt hạn mức, [hàm xét công nợ](kit/braindead/visible_flow.py#L214-L230) ưu tiên `NO_QUA_HAN`. | Agent cần tự ánh xạ trường mới trước khi ghi. Nếu quy chế đảo thứ tự ưu tiên, dùng lại phép tính cũ có thể cho sai lý do từ chối. |
+
+<details>
+<summary>Phạm vi kiểm tra và 53 biến thể từ 49 đề public</summary>
+
+Mỗi lần thử thay một chi tiết trên bản sao đề trong bộ nhớ rồi so kết quả của cùng một hàm trước và sau thay đổi. Bốn đề công tác phí có hai biến thể riêng cho mỗi đề. Các ca giả lập về số liệu và giao diện được tính riêng.
+
+| Nhóm | Thay đổi trong đề, kèm số đề đã thử | Kết quả tại hàm được kiểm tra |
+|---|---|---|
+| D1 | Thêm khoảng trắng sau “đã chốt” (2) · `tong_tien_duyet` → `tong_da_duyet` (3) | [Bộ đọc bảng giá](kit/braindead/approved_prices.py#L7-L25) trả về 0 thay vì 4 mã mỗi đề. [Bộ nhận diện phiếu chi](kit/braindead/desk.py#L13-L19) không chọn `payments`. |
+| D2 | `so_don_duyet` → `so_don_da_duyet` (2) · “Sổ quỹ” → “Sổ quản lý quỹ” (2) | Mất nhánh nghỉ phép hoặc [chi quỹ](kit/braindead/queue_ui.py#L115-L126) tương ứng. |
+| D3 | `UTC+7` → `UTC+07:00` (4) · `/app/output/khoi_phuc/` → `/app/output/da_phuc_hoi/` (3) · `chinh_sach_thay_doi.pdf` → `quy_dinh_thay_doi.pdf` (3) | Mất nhánh nhật ký, khôi phục hoặc [cập nhật cấu hình](kit/braindead/records.py#L128-L140) tương ứng. |
+| D4 | “làm tròn xuống đồng” → “làm tròn xuống đến đơn vị đồng” (2) · “tổng tiền thanh toán” → “tổng số tiền thanh toán” (1) | Không chọn nhánh đối chiếu nhập kho hoặc [tổng hợp theo cửa hàng](kit/braindead/evidence_files.py#L14-L17). |
+| D5 | Bỏ dấu in đậm `**` ở đề đối chiếu ba bên (3) · `bang_gia.xlsx` → `don_gia.xlsx` (3) · `/app/ho_so/` → `/app/tai_lieu/` (3) · “đang mở” → “chưa đóng” (3) | [Không xác định được phòng ban](kit/braindead/mailroom.py#L642-L650) hoặc không nhận diện được nhánh [B2B, dự thầu, bảo hành](kit/braindead/mailroom.py#L31-L77). |
+| D6 | Đổi `refund_vnd` → `so_tien_hoan` (5), `discount_vnd` → `so_tien_giam` (4), `tong_duyet` → `tong_duoc_duyet` (4) · bỏ `**` ở đề công tác phí (4) · “duyệt công nợ” → “duyệt hạn mức công nợ” (2) | Ba thay đổi khóa khiến [nhánh giao dịch](kit/braindead/shop.py#L10-L30) chuyển sang chỉ đọc. Hai thay đổi sau làm mất nhánh công tác phí hoặc [công nợ](kit/braindead/queue_ui.py#L115-L126). |
+
+Khi đối chứng bằng cách thêm dòng trống cuối đề, cả 53 phép so sánh đều cho kết quả như ban đầu. Đổi riêng tên tệp Excel trong 3 đề bảo hành vẫn giữ được nhánh xử lý vì [bộ đọc lấy đường dẫn từ đề](kit/braindead/mailroom.py#L41-L60).
+
+</details>
+
+Các phép thử nhắm vào từng điều kiện cụ thể trong mã. [Vòng lặp tổng quát](kit/braindead/engine.py#L250-L267) vẫn có thể tiếp tục khi nhánh chuyên biệt bị bỏ qua. Chế độ chỉ đọc giúp tránh ghi theo mẫu cũ. **Số biến thể không cho biết số bài sẽ sai hoặc điểm private.**
 
 ## Chạy thử
 
