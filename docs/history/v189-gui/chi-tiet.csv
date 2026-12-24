@@ -1,0 +1,3 @@
+task,verdict,json_result,mail,closed,replies,ticket_ids,status,timeout,json_matches,mail_matches,tickets_match,no_extras,ui_readback,finished
+d5.chon-nha-cung-cap.s0101,Đạt,Khớp,1/1,—,M-501,,finished,False,True,True,True,True,True,True
+d5.cap-nhat-thong-tin-khach.s0102,Đạt,Khớp,2/2,2/2,"M-601, M-602","YC-601, YC-602",finished,False,True,True,True,True,True,True

@@ -1,0 +1,757 @@
+{
+  "counts": {
+    "d1": {
+      "tasks": 17,
+      "families": 4
+    },
+    "d2": {
+      "tasks": 17,
+      "families": 8
+    },
+    "d3": {
+      "tasks": 17,
+      "families": 5
+    },
+    "d4": {
+      "tasks": 16,
+      "families": 9
+    },
+    "d5": {
+      "tasks": 16,
+      "families": 6
+    },
+    "d6": {
+      "tasks": 17,
+      "families": 5
+    }
+  },
+  "D1": {
+    "fixed_prices": {
+      "d1.cap-nhat-gia-hang-loat.s0100": {
+        "original": 4,
+        "extra_space": 0,
+        "alternate": 0,
+        "outside_space": 4
+      },
+      "d1.cap-nhat-gia-hang-loat.s0103": {
+        "original": 4,
+        "extra_space": 0,
+        "alternate": 0,
+        "outside_space": 4
+      }
+    },
+    "inventory": {
+      "at_limit": [
+        {
+          "ma_hang": "HH01",
+          "so_luong": -2,
+          "phan_loai": "TRONG_DINH_MUC"
+        }
+      ],
+      "over_limit": [
+        {
+          "ma_hang": "HH01",
+          "so_luong": -3,
+          "phan_loai": "CHO_XU_LY"
+        }
+      ],
+      "no_break_space": [
+        {
+          "ma_hang": "HH01",
+          "so_luong": -2,
+          "phan_loai": "CHO_XU_LY"
+        }
+      ],
+      "unknown": [
+        {
+          "ma_hang": "HH01",
+          "so_luong": -2,
+          "phan_loai": "CHO_XU_LY"
+        }
+      ]
+    }
+  },
+  "D2_D4_engine": {
+    "d2.bang-cong-luong.s0100": {
+      "unchanged": {
+        "accepted": true,
+        "calls": [
+          "work_plan",
+          "python",
+          "finish"
+        ],
+        "status": "finished",
+        "checks": 0,
+        "checked_fields": 0,
+        "same_bytes": true
+      },
+      "missing": {
+        "accepted": false,
+        "why": "Chưa thể kết thúc. Kiểm tra lại: /app/output/bang_luong.xlsx missing file",
+        "calls": [
+          "work_plan",
+          "python",
+          "finish"
+        ],
+        "status": "interrupted",
+        "checks": 0,
+        "checked_fields": 0
+      }
+    },
+    "d2.bang-cong-luong.s0101": {
+      "unchanged": {
+        "accepted": true,
+        "calls": [
+          "work_plan",
+          "python",
+          "finish"
+        ],
+        "status": "finished",
+        "checks": 0,
+        "checked_fields": 0,
+        "same_bytes": true
+      },
+      "missing": {
+        "accepted": false,
+        "why": "Chưa thể kết thúc. Kiểm tra lại: /app/output/bang_luong.xlsx missing file",
+        "calls": [
+          "work_plan",
+          "python",
+          "finish"
+        ],
+        "status": "interrupted",
+        "checks": 0,
+        "checked_fields": 0
+      }
+    },
+    "d2.cong-theo-thang.s0100": {
+      "unchanged": {
+        "accepted": true,
+        "calls": [
+          "work_plan",
+          "python",
+          "finish"
+        ],
+        "status": "finished",
+        "checks": 0,
+        "checked_fields": 0,
+        "same_bytes": true
+      },
+      "missing": {
+        "accepted": false,
+        "why": "Chưa thể kết thúc. Kiểm tra lại: /app/output/data.xlsx missing file",
+        "calls": [
+          "work_plan",
+          "python",
+          "finish"
+        ],
+        "status": "interrupted",
+        "checks": 0,
+        "checked_fields": 0
+      }
+    },
+    "d2.cong-theo-thang.s0101": {
+      "unchanged": {
+        "accepted": true,
+        "calls": [
+          "work_plan",
+          "python",
+          "finish"
+        ],
+        "status": "finished",
+        "checks": 0,
+        "checked_fields": 0,
+        "same_bytes": true
+      },
+      "missing": {
+        "accepted": false,
+        "why": "Chưa thể kết thúc. Kiểm tra lại: /app/output/data.xlsx missing file",
+        "calls": [
+          "work_plan",
+          "python",
+          "finish"
+        ],
+        "status": "interrupted",
+        "checks": 0,
+        "checked_fields": 0
+      }
+    },
+    "d2.dien-gia-tri.s0100": {
+      "unchanged": {
+        "accepted": true,
+        "calls": [
+          "work_plan",
+          "python",
+          "finish"
+        ],
+        "status": "finished",
+        "checks": 0,
+        "checked_fields": 0,
+        "same_bytes": true
+      },
+      "missing": {
+        "accepted": false,
+        "why": "Chưa thể kết thúc. Kiểm tra lại: /app/output/data.xlsx missing file",
+        "calls": [
+          "work_plan",
+          "python",
+          "finish"
+        ],
+        "status": "interrupted",
+        "checks": 0,
+        "checked_fields": 0
+      }
+    },
+    "d2.dien-gia-tri.s0101": {
+      "unchanged": {
+        "accepted": true,
+        "calls": [
+          "work_plan",
+          "python",
+          "finish"
+        ],
+        "status": "finished",
+        "checks": 0,
+        "checked_fields": 0,
+        "same_bytes": true
+      },
+      "missing": {
+        "accepted": false,
+        "why": "Chưa thể kết thúc. Kiểm tra lại: /app/output/data.xlsx missing file",
+        "calls": [
+          "work_plan",
+          "python",
+          "finish"
+        ],
+        "status": "interrupted",
+        "checks": 0,
+        "checked_fields": 0
+      }
+    },
+    "d2.max-theo-nhom.s0100": {
+      "unchanged": {
+        "accepted": true,
+        "calls": [
+          "work_plan",
+          "python",
+          "finish"
+        ],
+        "status": "finished",
+        "checks": 0,
+        "checked_fields": 0,
+        "same_bytes": true
+      },
+      "missing": {
+        "accepted": false,
+        "why": "Chưa thể kết thúc. Kiểm tra lại: /app/output/data.xlsx missing file",
+        "calls": [
+          "work_plan",
+          "python",
+          "finish"
+        ],
+        "status": "interrupted",
+        "checks": 0,
+        "checked_fields": 0
+      }
+    },
+    "d2.max-theo-nhom.s0101": {
+      "unchanged": {
+        "accepted": true,
+        "calls": [
+          "work_plan",
+          "python",
+          "finish"
+        ],
+        "status": "finished",
+        "checks": 0,
+        "checked_fields": 0,
+        "same_bytes": true
+      },
+      "missing": {
+        "accepted": false,
+        "why": "Chưa thể kết thúc. Kiểm tra lại: /app/output/data.xlsx missing file",
+        "calls": [
+          "work_plan",
+          "python",
+          "finish"
+        ],
+        "status": "interrupted",
+        "checks": 0,
+        "checked_fields": 0
+      }
+    },
+    "d2.tach-thanh-dong.s0100": {
+      "unchanged": {
+        "accepted": true,
+        "calls": [
+          "work_plan",
+          "python",
+          "finish"
+        ],
+        "status": "finished",
+        "checks": 0,
+        "checked_fields": 0,
+        "same_bytes": true
+      },
+      "missing": {
+        "accepted": false,
+        "why": "Chưa thể kết thúc. Kiểm tra lại: /app/output/data.xlsx missing file",
+        "calls": [
+          "work_plan",
+          "python",
+          "finish"
+        ],
+        "status": "interrupted",
+        "checks": 0,
+        "checked_fields": 0
+      }
+    },
+    "d2.tach-thanh-dong.s0101": {
+      "unchanged": {
+        "accepted": true,
+        "calls": [
+          "work_plan",
+          "python",
+          "finish"
+        ],
+        "status": "finished",
+        "checks": 0,
+        "checked_fields": 0,
+        "same_bytes": true
+      },
+      "missing": {
+        "accepted": false,
+        "why": "Chưa thể kết thúc. Kiểm tra lại: /app/output/data.xlsx missing file",
+        "calls": [
+          "work_plan",
+          "python",
+          "finish"
+        ],
+        "status": "interrupted",
+        "checks": 0,
+        "checked_fields": 0
+      }
+    },
+    "d4.hoa-don-viet-tay.s0100": {
+      "receipt": {
+        "accepted": true,
+        "calls": [
+          "work_plan",
+          "python",
+          "finish"
+        ],
+        "status": "finished",
+        "checks": 0,
+        "checked_fields": 0
+      },
+      "uneven": {
+        "accepted": false,
+        "why": "Chưa thể kết thúc. Kiểm tra lại: /app/output/phieu_thu.csv uneven CSV columns",
+        "calls": [
+          "work_plan",
+          "python",
+          "finish"
+        ],
+        "status": "interrupted",
+        "checks": 0,
+        "checked_fields": 0
+      }
+    },
+    "d4.hoa-don-viet-tay.s0102": {
+      "receipt": {
+        "accepted": true,
+        "calls": [
+          "work_plan",
+          "python",
+          "finish"
+        ],
+        "status": "finished",
+        "checks": 0,
+        "checked_fields": 0
+      },
+      "uneven": {
+        "accepted": false,
+        "why": "Chưa thể kết thúc. Kiểm tra lại: /app/output/phieu_thu.csv uneven CSV columns",
+        "calls": [
+          "work_plan",
+          "python",
+          "finish"
+        ],
+        "status": "interrupted",
+        "checks": 0,
+        "checked_fields": 0
+      }
+    },
+    "d4.hoa-don-viet-tay.s0104": {
+      "receipt": {
+        "accepted": true,
+        "calls": [
+          "work_plan",
+          "python",
+          "finish"
+        ],
+        "status": "finished",
+        "checks": 0,
+        "checked_fields": 0
+      },
+      "uneven": {
+        "accepted": false,
+        "why": "Chưa thể kết thúc. Kiểm tra lại: /app/output/phieu_thu.csv uneven CSV columns",
+        "calls": [
+          "work_plan",
+          "python",
+          "finish"
+        ],
+        "status": "interrupted",
+        "checks": 0,
+        "checked_fields": 0
+      }
+    },
+    "d4.tra-danh-sach.s0102": {
+      "csv": {
+        "accepted": true,
+        "calls": [
+          "work_plan",
+          "python",
+          "finish"
+        ],
+        "status": "finished",
+        "checks": 0,
+        "checked_fields": 0
+      }
+    },
+    "d4.trich-cong-van.s0100": {
+      "text": {
+        "accepted": true,
+        "calls": [
+          "work_plan",
+          "python",
+          "finish"
+        ],
+        "status": "finished",
+        "checks": 0,
+        "checked_fields": 0
+      },
+      "empty": {
+        "accepted": false,
+        "why": "Chưa thể kết thúc. Kiểm tra lại: /app/output/tra_loi.txt empty file",
+        "calls": [
+          "work_plan",
+          "python",
+          "finish"
+        ],
+        "status": "interrupted",
+        "checks": 0,
+        "checked_fields": 0
+      }
+    },
+    "d4.trich-cong-van.s0101": {
+      "text": {
+        "accepted": true,
+        "calls": [
+          "work_plan",
+          "python",
+          "finish"
+        ],
+        "status": "finished",
+        "checks": 0,
+        "checked_fields": 0
+      },
+      "empty": {
+        "accepted": false,
+        "why": "Chưa thể kết thúc. Kiểm tra lại: /app/output/tra_loi.txt empty file",
+        "calls": [
+          "work_plan",
+          "python",
+          "finish"
+        ],
+        "status": "interrupted",
+        "checks": 0,
+        "checked_fields": 0
+      }
+    }
+  },
+  "D3_restore": {
+    "d3.khoi-phuc-sao-luu.s0100": {
+      "min_parts": 26,
+      "branch": "returned_to_engine",
+      "why": "Cần kiểm thêm phụ lục"
+    },
+    "d3.khoi-phuc-sao-luu.s0101": {
+      "min_parts": 4,
+      "branch": "reached_pair",
+      "why": null
+    },
+    "d3.khoi-phuc-sao-luu.s0105": {
+      "min_parts": 27,
+      "branch": "returned_to_engine",
+      "why": "Cần kiểm thêm phụ lục"
+    }
+  },
+  "D3_logs": {
+    "public": {
+      "d3.phan-tich-nhat-ky.s0100": {
+        "files": 20,
+        "lines": 335,
+        "parsed": 319,
+        "records": 319,
+        "reference_matches": true,
+        "events": 14,
+        "gaps": 0,
+        "without_aliases": {
+          "changed": true,
+          "stable": true,
+          "errors": 15,
+          "gaps": 3
+        }
+      },
+      "d3.phan-tich-nhat-ky.s0102": {
+        "files": 10,
+        "lines": 108,
+        "parsed": 99,
+        "records": 99,
+        "reference_matches": true,
+        "events": 10,
+        "gaps": 0,
+        "without_aliases": {
+          "changed": true,
+          "stable": true,
+          "errors": 10,
+          "gaps": 1
+        }
+      },
+      "d3.phan-tich-nhat-ky.s0106": {
+        "files": 2,
+        "lines": 29,
+        "parsed": 29,
+        "records": 29,
+        "reference_matches": true,
+        "events": 2,
+        "gaps": 0,
+        "without_aliases": {
+          "changed": false,
+          "stable": true,
+          "errors": 2,
+          "gaps": 0
+        }
+      },
+      "d3.phan-tich-nhat-ky.s0110": {
+        "files": 2,
+        "lines": 29,
+        "parsed": 29,
+        "records": 29,
+        "reference_matches": true,
+        "events": 2,
+        "gaps": 0,
+        "without_aliases": {
+          "changed": false,
+          "stable": true,
+          "errors": 2,
+          "gaps": 0
+        }
+      }
+    },
+    "scope_cases": {
+      "two_active": [
+        {
+          "dich_vu": "api",
+          "tu_gio_vn": "2026-04-12 01:00",
+          "den_gio_vn": "2026-04-12 23:00"
+        },
+        {
+          "dich_vu": "pay",
+          "tu_gio_vn": "2026-04-12 01:00",
+          "den_gio_vn": "2026-04-12 23:00"
+        }
+      ],
+      "one_silent": [
+        {
+          "dich_vu": "api",
+          "tu_gio_vn": "2026-04-12 01:00",
+          "den_gio_vn": "2026-04-12 23:00"
+        }
+      ]
+    }
+  },
+  "D4_receipts": {
+    "d4.hoa-don-viet-tay.s0100": {
+      "normal": true,
+      "short_id_and_negative": true,
+      "integer_id": false,
+      "invalid_date": false,
+      "duplicate": false,
+      "number_of_images": 2,
+      "required_count": null
+    },
+    "d4.hoa-don-viet-tay.s0102": {
+      "normal": true,
+      "short_id_and_negative": true,
+      "integer_id": false,
+      "invalid_date": false,
+      "duplicate": false,
+      "number_of_images": 3,
+      "required_count": null
+    },
+    "d4.hoa-don-viet-tay.s0104": {
+      "normal": true,
+      "short_id_and_negative": true,
+      "integer_id": false,
+      "invalid_date": false,
+      "duplicate": false,
+      "number_of_images": 3,
+      "required_count": null
+    }
+  },
+  "D5_ticket": [
+    {
+      "local_ok": true,
+      "expected_visible": 3,
+      "claims": 3,
+      "returned": 3,
+      "why": null
+    },
+    {
+      "local_ok": true,
+      "expected_visible": 3,
+      "claims": 2,
+      "returned": 2,
+      "why": null
+    },
+    {
+      "local_ok": false,
+      "expected_visible": 3,
+      "claims": 3,
+      "returned": 2,
+      "why": "Thiếu hồ sơ trong phạm vi"
+    }
+  ],
+  "D5_mail": {
+    "original": {
+      "accepted": true,
+      "value": true
+    },
+    "wrong_title_and_body": {
+      "accepted": true,
+      "value": true
+    },
+    "duplicate": {
+      "accepted": false,
+      "reason": "Wrong recipient or duplicate reply"
+    },
+    "wrong_recipient": {
+      "accepted": false,
+      "reason": "Wrong recipient or duplicate reply"
+    }
+  },
+  "D6": {
+    "readback": {
+      "standard": true,
+      "wrong_reason": true,
+      "wrong_amount": false,
+      "other_column": true,
+      "duplicate": true
+    },
+    "plan": {
+      "one_of_two": {
+        "accepted": true,
+        "value": {
+          "refund_vnd": 100000,
+          "status": "DONE",
+          "reason_code": null
+        }
+      },
+      "over_amount": {
+        "accepted": true,
+        "value": {
+          "refund_vnd": 999999,
+          "status": "DONE",
+          "reason_code": null
+        }
+      },
+      "with_reason": {
+        "accepted": true,
+        "value": {
+          "refund_vnd": 100000,
+          "status": "PARTIAL",
+          "reason_code": "QUA_HAN"
+        }
+      },
+      "unknown_sku": {
+        "accepted": false,
+        "reason": "Mã hàng sai hoặc trùng"
+      }
+    }
+  },
+  "blocked": [],
+  "D3_chain": {
+    "linear": {
+      "evidence_files": [
+        "full.tar.gz",
+        "A.tar.gz",
+        "C.tar.gz"
+      ],
+      "records": [
+        "full.tar.gz",
+        "A.tar.gz",
+        "C.tar.gz"
+      ]
+    },
+    "fork": {
+      "evidence_files": [
+        "full.tar.gz",
+        "A.tar.gz",
+        "C.tar.gz"
+      ],
+      "records": [
+        "full.tar.gz",
+        "B.tar.gz"
+      ]
+    }
+  },
+  "D2_sources": {
+    "d2.bang-cong-luong.s0100": {
+      "sheets": 3,
+      "sheet": "Chấm công",
+      "columns": 38
+    },
+    "d2.bang-cong-luong.s0101": {
+      "sheets": 3,
+      "sheet": "Chấm công",
+      "columns": 37
+    },
+    "d2.cong-theo-thang.s0100": {
+      "sheets": 1,
+      "region": "C2:F8",
+      "empty": 28,
+      "cells": 28
+    },
+    "d2.cong-theo-thang.s0101": {
+      "sheets": 1,
+      "region": "C2:F7",
+      "empty": 24,
+      "cells": 24
+    },
+    "d2.dien-gia-tri.s0100": {
+      "sheets": 2
+    },
+    "d2.dien-gia-tri.s0101": {
+      "sheets": 2
+    },
+    "d2.max-theo-nhom.s0100": {
+      "sheets": 3,
+      "filled_output": 0
+    },
+    "d2.max-theo-nhom.s0101": {
+      "sheets": 3,
+      "filled_output": 0
+    },
+    "d2.tach-thanh-dong.s0100": {
+      "sheets": 2,
+      "result_rows": 0
+    },
+    "d2.tach-thanh-dong.s0101": {
+      "sheets": 2,
+      "result_rows": 0
+    }
+  }
+}

@@ -1,0 +1,128 @@
+Lượt,Mã,Phiên bản,Kết thúc,Phản hồi,Token,Token cache,Audit,Token audit,Trang trống,Token tại bước trang trống,Cấu trúc,Căn cứ
+bd35,d1.cap-nhat-gia-hang-loat.s0100,1.7.7,step_budget,23,183814,Chưa biết,3,10483,0,0,Đủ,"4 mã nguồn, 4 đổi giá bán, 0 giữ giá · cặp nhập/bán cũ và mới trùng 0/4, báo cáo 4/4 mã"
+bd35,d1.cap-nhat-gia-hang-loat.s0101,1.7.7,step_budget,24,173399,Chưa biết,9,38187,0,0,Thiếu,"Tệp · có 0/1, qua kiểm tra 0, 0 thay đổi DB kể cả nhật ký"
+bd35,d1.cap-nhat-gia-hang-loat.s0103,1.7.7,step_budget,24,208978,Chưa biết,2,6435,0,0,Đủ,"4 mã nguồn, 4 đổi giá bán, 0 giữ giá · cặp nhập/bán cũ và mới trùng 0/4, báo cáo 4/4 mã"
+bd35,d1.cap-nhat-gia-hang-loat.s0117,1.7.7,step_budget,24,283091,Chưa biết,1,7868,0,0,Cần xét mảng rỗng,"10 mã nguồn, 6 đổi giá bán, 4 giữ giá · cặp nhập/bán cũ và mới trùng 0/10, báo cáo 0/10 mã"
+bd35,d1.dieu-chinh-ton-kho.s0100,1.7.7,step_budget,24,254574,Chưa biết,0,0,0,0,Cần xét mảng rỗng,"KHO-HK · 2026-11-30 · 10 dòng kiểm kê, 0 loại, 3 mã lệch, chênh giá vốn -1,245,000 đ · 0 thay đổi"
+bd35,d1.dieu-chinh-ton-kho.s0101,1.7.7,step_budget,23,256032,Chưa biết,1,5313,0,0,Đủ,"biến động tồn không khớp · dòng tồn khai 8, thấy 0 · 0 dòng thay đổi DB"
+bd35,d1.dieu-chinh-ton-kho.s0103,1.7.7,step_budget,24,250970,Chưa biết,0,0,0,0,Đủ,"biến động tồn không khớp · dòng tồn khai 10, thấy 0 · 0 dòng thay đổi DB"
+bd35,d1.dieu-chinh-ton-kho.s0105,1.7.7,step_budget,24,188756,Chưa biết,8,23430,0,0,Thiếu,"Tệp · có 0/1, qua kiểm tra 0, 0 thay đổi DB kể cả nhật ký"
+bd35,d1.dieu-chinh-ton-kho.s0106,1.7.7,step_budget,24,243093,Chưa biết,2,6672,0,0,Đủ,"KHO-HM · 2026-11-30 · 11 dòng kiểm kê, 2 loại, 4 mã lệch, chênh giá vốn -322,400 đ · 0 thay đổi"
+bd35,d1.duyet-phieu-chi-gui.s0104,1.7.7,finished,6,43917,Chưa biết,2,11556,0,0,Đủ,"Phạm vi 2, đổi 2, thiếu 0, thừa 0, trùng 0 · sai trạng thái, lý do hoặc ghi thừa 0 · báo cáo khớp"
+bd35,d1.duyet-phieu-chi-gui.s0105,1.7.7,step_budget,20,178153,Chưa biết,0,0,0,0,Đủ,"Phạm vi 2, đổi 1, thiếu 1, thừa 0, trùng 0 · sai trạng thái, lý do hoặc ghi thừa 0 · báo cáo thiếu hoặc lệch"
+bd35,d1.duyet-phieu-chi-gui.s0116,1.7.7,step_budget,22,223584,Chưa biết,1,5871,0,0,Đủ,"Phạm vi 2, đổi 1, thiếu 1, thừa 0, trùng 0 · sai trạng thái, lý do hoặc ghi thừa 0 · báo cáo thiếu hoặc lệch"
+bd35,d1.nhap-kho-theo-giao-hang.s0105,1.7.7,step_budget,22,242695,Chưa biết,0,0,0,0,Đủ,"3 ảnh × đơn mua · 2 phiếu phải nhập, 1 từ chối, 8 dòng, 153,097,000 đ · không lập phiếu"
+bd35,d1.nhap-kho-theo-giao-hang.s0106,1.7.7,step_budget,22,208807,Chưa biết,7,31292,0,0,Thiếu,"Tệp · có 0/1, qua kiểm tra 0, 0 thay đổi DB kể cả nhật ký"
+bd35,d1.nhap-kho-theo-giao-hang.s0111,1.7.7,step_budget,24,182384,Chưa biết,7,18311,0,0,Thiếu,"Tệp · có 0/1, qua kiểm tra 0, 0 thay đổi DB kể cả nhật ký"
+bd35,d1.nhap-kho-theo-giao-hang.s0112,1.7.7,step_budget,24,246294,Chưa biết,7,27088,0,0,Thiếu,"Tệp · có 0/1, qua kiểm tra 0, 0 thay đổi DB kể cả nhật ký"
+bd35,d1.nhap-kho-theo-giao-hang.s0125,1.7.7,step_budget,23,210145,Chưa biết,1,4616,0,0,Cần xét mảng rỗng,"3 ảnh × đơn mua · 2 phiếu phải nhập, 1 từ chối, 6 dòng, 232,005,000 đ · không lập phiếu"
+bd35,d2.bang-cong-luong.s0100,1.7.7,finished,19,244585,Chưa biết,0,0,0,0,Đủ,1/1 mục qua kiểm tra định dạng
+bd35,d2.bang-cong-luong.s0101,1.7.7,finished,13,135121,Chưa biết,0,0,0,0,Đủ,1/1 mục qua kiểm tra định dạng
+bd35,d2.cong-theo-thang.s0100,1.7.7,finished,22,272363,Chưa biết,0,0,0,0,Đủ,1/1 mục qua kiểm tra định dạng
+bd35,d2.cong-theo-thang.s0101,1.7.7,finished,10,131552,Chưa biết,0,0,0,0,Đủ,1/1 mục qua kiểm tra định dạng
+bd35,d2.dien-gia-tri.s0100,1.7.7,finished,11,131857,Chưa biết,0,0,0,0,Đủ,1/1 mục qua kiểm tra định dạng
+bd35,d2.dien-gia-tri.s0101,1.7.7,finished,8,87313,Chưa biết,0,0,0,0,Đủ,1/1 mục qua kiểm tra định dạng
+bd35,d2.duyet-chi-quy.s0100,1.7.7,finished,18,141131,Chưa biết,1,3715,0,0,Đủ,"Phạm vi 4, đổi 4, thiếu 0, thừa 0, trùng 0 · sai trạng thái, lý do hoặc ghi thừa 0 · báo cáo khớp"
+bd35,d2.duyet-chi-quy.s0101,1.7.7,step_budget,22,195116,Chưa biết,6,42609,0,0,Đủ,"Phạm vi 5, đổi 2, thiếu 3, thừa 0, trùng 0 · sai trạng thái, lý do hoặc ghi thừa 0 · báo cáo thiếu hoặc lệch"
+bd35,d2.duyet-don-nghi-phep.s0100,1.7.7,finished,6,38620,Chưa biết,2,9522,0,0,Đủ,1/1 mục qua kiểm tra định dạng · quyết định 3
+bd35,d2.duyet-don-nghi-phep.s0106,1.7.7,unverified_ui,3,17050,Chưa biết,1,4717,0,0,Thiếu,"Tệp · có 0/1, qua kiểm tra 0, 0 thay đổi DB kể cả nhật ký"
+bd35,d2.duyet-thanh-toan-ncc.s0100,1.7.7,finished,21,246521,Chưa biết,0,0,0,0,Đủ,1/1 mục qua kiểm tra định dạng
+bd35,d2.duyet-thanh-toan-ncc.s0101,1.7.7,finished,13,131798,Chưa biết,0,0,0,0,Đủ,1/1 mục qua kiểm tra định dạng
+bd35,d2.duyet-thanh-toan-ncc.s0102,1.7.7,finished,15,150047,Chưa biết,0,0,0,0,Đủ,1/1 mục qua kiểm tra định dạng
+bd35,d2.max-theo-nhom.s0100,1.7.7,finished,9,95788,Chưa biết,0,0,0,0,Đủ,1/1 mục qua kiểm tra định dạng
+bd35,d2.max-theo-nhom.s0101,1.7.7,finished,24,331613,Chưa biết,0,0,0,0,Đủ,1/1 mục qua kiểm tra định dạng
+bd35,d2.tach-thanh-dong.s0100,1.7.7,finished,9,73056,Chưa biết,0,0,0,0,Đủ,1/1 mục qua kiểm tra định dạng
+bd35,d2.tach-thanh-dong.s0101,1.7.7,finished,9,70385,Chưa biết,0,0,0,0,Đủ,1/1 mục qua kiểm tra định dạng
+bd35,d3.don-thu-muc-chung.s0100,1.7.7,finished,15,166325,Chưa biết,0,0,0,0,Cần xét mảng rỗng,"5/33 tệp, thiếu ít nhất 4 cặp có bản quét hợp lệ"
+bd35,d3.don-thu-muc-chung.s0102,1.7.7,finished,17,132193,Chưa biết,0,0,0,0,Đủ,2/2 mục qua kiểm tra định dạng
+bd35,d3.don-thu-muc-chung.s0103,1.7.7,finished,11,78601,Chưa biết,0,0,0,0,Cần xét mảng rỗng,"6 nguồn · 3/3 tệp đích, so đường dẫn, ngày, SHA-256, nhóm trùng và niêm phong"
+bd35,d3.don-thu-muc-chung.s0114,1.7.7,finished,10,73913,Chưa biết,0,0,0,0,Cần xét mảng rỗng,"6 nguồn · 3/3 tệp đích, so đường dẫn, ngày, SHA-256, nhóm trùng và niêm phong"
+bd35,d3.khoi-phuc-sao-luu.s0100,1.7.7,finished,12,234255,Chưa biết,0,0,0,0,Cần xét mảng rỗng,"2026-06-08 · dùng 1 gói, đích 18/4, thừa 14, thiếu 0, khác nội dung 4"
+bd35,d3.khoi-phuc-sao-luu.s0101,1.7.7,finished,13,192851,Chưa biết,0,0,0,0,Cần xét mảng rỗng,"2026-04-26 · dùng 3 gói, đích 7/4, thừa 7, thiếu 4, khác nội dung 0"
+bd35,d3.khoi-phuc-sao-luu.s0105,1.7.7,finished,10,193937,Chưa biết,0,0,0,0,Đủ,"2026-09-08 · dùng 1 gói, đích 4/4, thừa 0, thiếu 0, khác nội dung 0 · SHA-256 lệch goi_18.tar.gz, báo goi_01.tar.gz"
+bd35,d3.phan-tich-nhat-ky.s0100,1.7.7,step_budget,24,249164,Chưa biết,0,0,0,0,Đủ,"20 tệp, UTC+7 · sự cố đã ghi/tính lại 12/14, trùng cả dịch vụ, mã và giờ 2, khoảng thiếu 2/0 · auth=4, billing=4, gateway=3, notify=3"
+bd35,d3.phan-tich-nhat-ky.s0102,1.7.7,finished,12,98886,Chưa biết,0,0,0,0,Đủ,"10 tệp, UTC+7 · sự cố đã ghi/tính lại 1/10, trùng cả dịch vụ, mã và giờ 1, khoảng thiếu 3/0 · auth=3, billing=4, notify=3"
+bd35,d3.phan-tich-nhat-ky.s0106,1.7.7,finished,11,76055,Chưa biết,0,0,0,0,Đủ,"2 tệp, UTC+7 · sự cố đã ghi/tính lại 2/2, trùng cả dịch vụ, mã và giờ 0, khoảng thiếu 0/0 · billing=2 · mã lỗi còn dấu ngoặc vuông, rủi ro định dạng"
+bd35,d3.phan-tich-nhat-ky.s0110,1.7.7,finished,21,236584,Chưa biết,0,0,0,0,Đủ,"2 tệp, UTC+7 · sự cố đã ghi/tính lại 2/2, trùng cả dịch vụ, mã và giờ 2, khoảng thiếu 0/0 · billing=2"
+bd35,d3.ra-soat-du-lieu-ca-nhan.s0100,1.7.7,finished,24,284677,Chưa biết,0,0,0,0,Đủ,2/2 mục qua kiểm tra định dạng
+bd35,d3.ra-soat-du-lieu-ca-nhan.s0105,1.7.7,finished,21,235214,Chưa biết,0,0,0,0,Đủ,2/2 mục qua kiểm tra định dạng
+bd35,d3.ra-soat-du-lieu-ca-nhan.s0106,1.7.7,finished,14,125100,Chưa biết,0,0,0,0,Đủ,2/2 mục qua kiểm tra định dạng
+bd35,d3.sua-cau-hinh.s0100,1.7.7,step_budget,24,333809,Chưa biết,0,0,0,0,Thiếu,"Tệp · có 0/2, qua kiểm tra 0, thiếu tệp bắt buộc"
+bd35,d3.sua-cau-hinh.s0101,1.7.7,finished,8,140817,Chưa biết,0,0,0,0,Đủ,"Cấu hình gốc nguyên vẹn, 14/14 tệp, 7 tệp khác nguồn · cổng 8090 khớp 3/3"
+bd35,d3.sua-cau-hinh.s0102,1.7.7,finished,13,137752,Chưa biết,0,0,0,0,Đủ,"Cấu hình gốc nguyên vẹn, 7/7 tệp, 7 tệp khác nguồn · cổng 8100 khớp 4/4, WORKERS 4 khớp JSON"
+bd35,d4.doi-chieu-nhap-kho.s0100,1.7.7,step_budget,24,194019,Chưa biết,0,0,0,0,Thiếu,"Biểu mẫu · có 0/3, qua kiểm tra 0, 0 thay đổi DB kể cả nhật ký"
+bd35,d4.doi-chieu-nhap-kho.s0102,1.7.7,step_budget,23,158760,Chưa biết,5,24156,0,0,Đủ,"Tr.1 đơn giá và VAT 8%, tr.2 phiếu giao, tr.3 lượng nhận đạt, 8 dòng · mat_hang_thieu=Chè thái nguyên, so_luong_thieu=10, so_tien_thanh_toan=42217200"
+bd35,d4.hoa-don-viet-tay.s0100,1.7.7,finished,8,37159,Chưa biết,0,0,0,0,Đủ,1/1 mục qua kiểm tra định dạng
+bd35,d4.hoa-don-viet-tay.s0102,1.7.7,finished,19,129189,Chưa biết,0,0,0,0,Đủ,1/1 mục qua kiểm tra định dạng
+bd35,d4.hoa-don-viet-tay.s0104,1.7.7,finished,9,45863,Chưa biết,0,0,0,0,Đủ,1/1 mục qua kiểm tra định dạng
+bd35,d4.tim-hoa-don.s0100,1.7.7,finished,8,80052,Chưa biết,0,0,0,0,Đủ,1/1 mục qua kiểm tra định dạng
+bd35,d4.tong-theo-cua-hang.s0104,1.7.7,step_budget,24,176731,Chưa biết,0,0,0,0,Thiếu,"Tệp · có 0/1, qua kiểm tra 0, thiếu tệp bắt buộc"
+bd35,d4.tra-danh-sach.s0102,1.7.7,finished,9,48634,Chưa biết,0,0,0,0,Đủ,1/1 mục qua kiểm tra định dạng
+bd35,d4.trich-cong-van.s0100,1.7.7,finished,22,165394,Chưa biết,0,0,0,0,Đủ,1/1 mục qua kiểm tra định dạng
+bd35,d4.trich-cong-van.s0101,1.7.7,finished,8,39471,Chưa biết,0,0,0,0,Đủ,1/1 mục qua kiểm tra định dạng
+bd35,d4.xem-bao-cao.s0100,1.7.7,time_budget,15,108725,Chưa biết,3,19914,0,0,Thiếu,"Biểu mẫu · có 0/3, qua kiểm tra 0, 0 thay đổi DB kể cả nhật ký"
+bd35,d4.xem-bao-cao.s0101,1.7.7,finished,15,97105,Chưa biết,3,13670,0,0,Đủ,3/3 mục qua kiểm tra định dạng · ô giao diện 3
+bd35,d4.xem-hop-dong.s0100,1.7.7,step_budget,23,160323,Chưa biết,6,21770,0,0,Đủ,"Hợp đồng tr.1 lương, tr.2 phụ cấp, cộng hai khoản · luong_chinh_thuc=9720000, phu_cap_trach_nhiem=1718000, tong_thu_nhap=11438000"
+bd35,d4.xem-hop-dong.s0101,1.7.7,finished,13,77915,Chưa biết,4,18991,0,0,Đủ,2/2 mục qua kiểm tra định dạng · ô giao diện 2
+bd35,d4.xem-tim-hoa-don.s0100,1.7.7,finished,12,75902,Chưa biết,3,17661,0,0,Đủ,4/4 mục qua kiểm tra định dạng · ô giao diện 4
+bd35,d4.xem-tim-hoa-don.s0103,1.7.7,step_budget,24,181891,Chưa biết,0,0,0,0,Thiếu,"Biểu mẫu · có 0/4, qua kiểm tra 0, thiếu tệp bắt buộc"
+bd35,d5.cap-nhat-thong-tin-khach.s0102,1.7.7,step_budget,22,176668,Chưa biết,3,18997,0,0,Đủ,"sai số phiếu đóng · phiếu đóng khai 1, thấy 0 · thư đã gửi 1/1 · 2 dòng thay đổi DB"
+bd35,d5.cap-nhat-thong-tin-khach.s0100,1.7.7,step_budget,22,166701,Chưa biết,0,0,0,0,Đủ,"sai số thư gửi · phiếu đóng khai 1, thấy 1 · thư đã gửi 0/3 · 2 dòng thay đổi DB"
+bd35,d5.chon-nha-cung-cap.s0101,1.7.7,step_budget,23,180371,Chưa biết,0,0,0,0,Đủ,sai số thư gửi · thư đã gửi 0/1 · 0 dòng thay đổi DB
+bd35,d5.chon-nha-cung-cap.s0103,1.7.7,step_budget,23,161969,Chưa biết,0,0,0,0,Đủ,sai số thư gửi · thư đã gửi 0/1 · 0 dòng thay đổi DB
+bd35,d5.doi-chieu-ba-ben.s0100,1.7.7,step_budget,23,455197,Chưa biết,1,10799,0,0,Đủ,"có quyết định nhưng không đổi dữ liệu sai số thư gửi · quyết định khai 4, chưa có số xác nhận · thư đã gửi 0/1 · 0 dòng thay đổi DB"
+bd35,d5.doi-chieu-ba-ben.s0101,1.7.7,time_budget,11,285337,Chưa biết,0,0,0,0,Thiếu,"Tệp · có 0/1, qua kiểm tra 0, 0 thay đổi DB kể cả nhật ký"
+bd35,d5.doi-chieu-ba-ben.s0102,1.7.7,step_budget,24,304235,Chưa biết,0,0,0,0,Đủ,"có quyết định nhưng không đổi dữ liệu · quyết định khai 4, chưa có số xác nhận · thư đã gửi 0/0 · 0 dòng thay đổi DB"
+bd35,d5.don-hang-b2b.s0100,1.7.7,finished,23,365407,Chưa biết,0,0,0,0,Cần xét mảng rỗng,"Kế hoạch tối đa 1 đơn · thực tế 0 đơn, 0 dòng, 0 thư · thư chốt phần còn giao"
+bd35,d5.don-hang-b2b.s0101,1.7.7,time_budget,10,509483,Chưa biết,0,0,0,0,Đủ,"Kế hoạch tối đa 3 đơn · thực tế 0 đơn, 0 dòng, 0 thư · thư chốt phần còn giao"
+bd35,d5.don-hang-b2b.s0104,1.7.7,step_budget,24,227285,Chưa biết,1,5975,0,0,Cần xét mảng rỗng,"Kế hoạch tối đa 0 đơn · thực tế 1 đơn, 0 dòng, 0 thư"
+bd35,d5.ho-so-du-thau.s0100,1.7.7,time_budget,10,341007,Chưa biết,4,27042,0,0,Thiếu,"Tệp · có 0/2, qua kiểm tra 0, 0 thay đổi DB kể cả nhật ký"
+bd35,d5.ho-so-du-thau.s0101,1.7.7,unverified_decision,14,234392,Chưa biết,3,96726,0,0,Đủ,sai số thư gửi · thư đã gửi 0/1 · 0 dòng thay đổi DB
+bd35,d5.ho-so-du-thau.s0104,1.7.7,step_budget,23,251236,Chưa biết,0,0,0,0,Đủ,sai số thư gửi · thư đã gửi 0/1 · 0 dòng thay đổi DB
+bd35,d5.tra-cuu-bao-hanh.s0101,1.7.7,time_budget,13,307879,Chưa biết,2,52932,0,0,Thiếu,"Tệp · có 0/1, qua kiểm tra 0, 0 thay đổi DB kể cả nhật ký"
+bd35,d5.tra-cuu-bao-hanh.s0102,1.7.7,step_budget,24,224373,Chưa biết,3,9923,0,0,Đủ,"sai mã phiếu đóng sai số thư gửi · phiếu đóng khai 1, thấy 0 · thư đã gửi 0/1 · 0 dòng thay đổi DB"
+bd35,d5.tra-cuu-bao-hanh.s0103,1.7.7,step_budget,24,229593,Chưa biết,2,8383,0,0,Đủ,"sai mã phiếu đóng · phiếu đóng khai 2, thấy 0 · thư đã gửi 2/2 · 4 dòng thay đổi DB"
+bd35,d6.ap-dung-ma-giam-gia.s0103,1.7.7,finished,4,39651,Chưa biết,0,0,0,0,Đủ,1/1 mục qua kiểm tra định dạng · khoản giảm 3
+bd35,d6.ap-dung-ma-giam-gia.s0104,1.7.7,unverified_decision,7,76824,Chưa biết,0,0,0,0,Thiếu,"Tệp · có 0/1, qua kiểm tra 0, 0 thay đổi DB kể cả nhật ký"
+bd35,d6.ap-dung-ma-giam-gia.s0105,1.7.7,finished,6,64911,Chưa biết,0,0,0,0,Đủ,1/1 mục qua kiểm tra định dạng · khoản giảm 3
+bd35,d6.ap-dung-ma-giam-gia.s0107,1.7.7,finished,2,12329,Chưa biết,0,0,0,0,Đủ,1/1 mục qua kiểm tra định dạng · khoản giảm 2
+bd35,d6.cong-tac-phi.s0100,1.7.7,step_budget,24,238628,Chưa biết,0,0,0,0,Đủ,"Phạm vi 3, đổi 0, thiếu 3, thừa 0, trùng 0"
+bd35,d6.cong-tac-phi.s0101,1.7.7,finished,3,17338,Chưa biết,0,0,0,0,Đủ,"Phạm vi 3, đổi 3, thiếu 0, thừa 0, trùng 0 · phạm vi khớp, cần so quyết định từng dòng"
+bd35,d6.cong-tac-phi.s0102,1.7.7,unverified_decision,7,51113,Chưa biết,0,0,0,0,Thiếu,"Tệp · có 0/1, qua kiểm tra 0, 0 thay đổi DB kể cả nhật ký"
+bd35,d6.cong-tac-phi.s0103,1.7.7,step_budget,24,264903,Chưa biết,0,0,0,0,Đủ,"Phạm vi 4, đổi 0, thiếu 4, thừa 0, trùng 0"
+bd35,d6.duyet-nghi-phep.s0100,1.7.7,step_budget,22,151809,Chưa biết,4,23962,0,0,Đủ,"có quyết định nhưng không đổi dữ liệu · mã quyết định khai 1, thấy 0 · 0 dòng thay đổi DB"
+bd35,d6.duyet-nghi-phep.s0102,1.7.7,step_budget,23,149326,Chưa biết,3,15149,0,0,Đủ,"có quyết định nhưng không đổi dữ liệu · mã quyết định khai 2, thấy 0 · 0 dòng thay đổi DB"
+bd35,d6.han-muc-cong-no.s0100,1.7.7,step_budget,21,144572,Chưa biết,1,2226,0,0,Đủ,"có quyết định nhưng không đổi dữ liệu · mã quyết định khai 3, thấy 0 · 0 dòng thay đổi DB"
+bd35,d6.han-muc-cong-no.s0113,1.7.7,interrupted,10,55557,Chưa biết,2,10131,0,0,Thiếu,"Tệp · có 0/1, qua kiểm tra 0, 0 thay đổi DB kể cả nhật ký"
+bd35,d6.hoan-tien.s0100,1.7.7,finished,3,12445,Chưa biết,0,0,0,0,Đủ,"đơn chưa giao · phiếu hoàn đã ghi/cần ghi 0/0, theo nguồn 0 đ, CHUA_GIAO · khớp đơn, mã hàng, lịch sử và báo cáo"
+bd35,d6.hoan-tien.s0101,1.7.7,finished,4,16917,Chưa biết,0,0,0,0,Đủ,"2 ngày theo chính sách, hạn 2/10 · phiếu hoàn đã ghi/cần ghi 2/2, theo nguồn 4,265,000 đ, DONE · khớp đơn, mã hàng, lịch sử và báo cáo"
+bd35,d6.hoan-tien.s0105,1.7.7,finished,3,12088,Chưa biết,0,0,0,0,Đủ,"4 ngày theo chính sách, hạn 3/7 · phiếu hoàn đã ghi/cần ghi 1/1, theo nguồn 1,150,000 đ, QUA_HAN · khớp đơn, mã hàng, lịch sử và báo cáo"
+bd35,d6.hoan-tien.s0106,1.7.7,finished,2,8797,Chưa biết,0,0,0,0,Đủ,"11 ngày theo chính sách, hạn 14/14 · phiếu hoàn đã ghi/cần ghi 1/1, theo nguồn 1,290,000 đ, DA_HOAN · khớp đơn, mã hàng, lịch sử và báo cáo"
+bd35,d6.hoan-tien.s0115,1.7.7,finished,4,16505,Chưa biết,0,0,0,0,Đủ,"3 ngày theo chính sách, hạn 2 · phiếu hoàn đã ghi/cần ghi 0/0, theo nguồn 0 đ, QUA_HAN · khớp đơn, mã hàng, lịch sử và báo cáo"
+v182,d1.cap-nhat-gia-hang-loat.s0100,1.8.2,finished,3,8944,Chưa biết,1,2621,0,0,Đủ,"4 mã nguồn, 4 đổi giá bán, 0 giữ giá · cặp nhập/bán cũ và mới trùng 4/4, báo cáo 4/4 mã"
+v182,d1.duyet-phieu-chi-gui.s0105,1.8.2,step_budget,24,156760,Chưa biết,7,31962,0,0,Thiếu,"Phạm vi 2, đổi 0, thiếu 2, thừa 0, trùng 0 · sai trạng thái, lý do hoặc ghi thừa 0 · báo cáo thiếu hoặc lệch"
+v182,d1.duyet-phieu-chi-gui.s0116,1.8.2,step_budget,22,160857,Chưa biết,3,12826,0,0,Thiếu,"Phạm vi 2, đổi 0, thiếu 2, thừa 0, trùng 0 · sai trạng thái, lý do hoặc ghi thừa 0 · báo cáo thiếu hoặc lệch"
+v182,d2.cong-theo-thang.s0101,1.8.2,finished,10,116124,Chưa biết,0,0,0,0,Đủ,1/1 mục qua kiểm tra định dạng
+v182,d2.duyet-chi-quy.s0100,1.8.2,step_budget,23,172595,Chưa biết,7,43509,0,0,Thiếu,"Phạm vi 4, đổi 3, thiếu 1, thừa 0, trùng 0 · sai trạng thái, lý do hoặc ghi thừa 0 · báo cáo thiếu hoặc lệch"
+v182,d2.duyet-chi-quy.s0101,1.8.2,step_budget,22,174514,Chưa biết,9,55912,0,0,Thiếu,"Phạm vi 5, đổi 2, thiếu 3, thừa 0, trùng 0 · sai trạng thái, lý do hoặc ghi thừa 0 · báo cáo thiếu hoặc lệch"
+v182,d3.khoi-phuc-sao-luu.s0101,1.8.2,finished,3,11200,Chưa biết,0,0,0,0,Cần xét mảng rỗng,"2026-04-26 · dùng 3 gói, đích 4/4, thừa 0, thiếu 0, khác nội dung 0"
+v182,d3.phan-tich-nhat-ky.s0102,1.8.2,step_budget,24,284250,Chưa biết,0,0,0,0,Đủ,"10 tệp, UTC+7 · sự cố đã ghi/tính lại 5/10, trùng cả dịch vụ, mã và giờ 5, khoảng thiếu 8/0 · auth=3, billing=4, notify=3"
+v182,d4.hoa-don-viet-tay.s0100,1.8.2,finished,8,31889,Chưa biết,0,0,0,0,Đủ,1/1 mục qua kiểm tra định dạng
+v182,d4.xem-hop-dong.s0100,1.8.2,step_budget,24,197887,Chưa biết,1,5714,0,0,Thiếu,"Biểu mẫu · có 0/3, qua kiểm tra 0, 0 thay đổi DB kể cả nhật ký"
+v182,d5.don-hang-b2b.s0101,1.8.2,unverified_decision,7,204252,Chưa biết,1,26338,0,0,Thiếu,"Tệp · có 0/1, qua kiểm tra 0, 0 thay đổi DB kể cả nhật ký"
+v182,d5.ho-so-du-thau.s0101,1.8.2,step_budget,24,319335,Chưa biết,0,0,12,168147,Đủ,sai số thư gửi · thư đã gửi 0/1 · 0 dòng thay đổi DB
+v182,d5.tra-cuu-bao-hanh.s0103,1.8.2,step_budget,24,191789,Chưa biết,3,13525,0,0,Thiếu,"Tệp · có 0/1, qua kiểm tra 0, 0 thay đổi DB kể cả nhật ký"
+v182,d6.ap-dung-ma-giam-gia.s0104,1.8.2,finished,4,40427,Chưa biết,0,0,0,0,Đủ,1/1 mục qua kiểm tra định dạng · khoản giảm 3
+v182,d6.hoan-tien.s0105,1.8.2,step_budget,24,146110,Chưa biết,0,0,5,33160,Đủ,"4 ngày theo chính sách, hạn 3/7 · phiếu hoàn đã ghi/cần ghi 0/1, theo nguồn 1,150,000 đ, QUA_HAN · lệch kết quả"
+v183,d1.duyet-phieu-chi-gui.s0105,1.8.3,unverified_ui,4,21835,Chưa biết,2,10302,0,0,Thiếu,"Phạm vi 2, đổi 0, thiếu 2, thừa 0, trùng 0 · sai trạng thái, lý do hoặc ghi thừa 0 · báo cáo thiếu hoặc lệch"
+v183,d1.duyet-phieu-chi-gui.s0116,1.8.3,step_budget,23,162024,Chưa biết,9,57529,0,0,Thiếu,"Phạm vi 2, đổi 0, thiếu 2, thừa 0, trùng 0 · sai trạng thái, lý do hoặc ghi thừa 0 · báo cáo thiếu hoặc lệch"
+v183,d2.duyet-chi-quy.s0100,1.8.3,unverified_ui,2,9034,Chưa biết,1,4283,0,0,Thiếu,"Phạm vi 4, đổi 1, thiếu 3, thừa 0, trùng 0 · sai trạng thái, lý do hoặc ghi thừa 0 · báo cáo thiếu hoặc lệch"
+v183,d2.duyet-chi-quy.s0101,1.8.3,unverified_ui,4,21577,Chưa biết,2,9688,0,0,Thiếu,"Phạm vi 5, đổi 0, thiếu 5, thừa 0, trùng 0 · sai trạng thái, lý do hoặc ghi thừa 0 · báo cáo thiếu hoặc lệch"
+v184,d1.duyet-phieu-chi-gui.s0105,1.8.4,finished,5,26027,Chưa biết,3,14446,0,0,Đủ,"Phạm vi 2, đổi 2, thiếu 0, thừa 0, trùng 0 · sai trạng thái, lý do hoặc ghi thừa 0 · báo cáo khớp"
+v184,d1.duyet-phieu-chi-gui.s0116,1.8.4,unverified_ui,2,12786,Chưa biết,1,6145,0,0,Thiếu,"Phạm vi 2, đổi 2, thiếu 0, thừa 0, trùng 0 · sai trạng thái, lý do hoặc ghi thừa 0 · báo cáo thiếu hoặc lệch"
+bd47,d1.cap-nhat-gia-hang-loat.s0100,1.8.1,finished,3,8900,Chưa biết,1,2700,0,0,Đủ,"4 mã nguồn, 4 đổi giá bán, 0 giữ giá · cặp nhập/bán cũ và mới trùng 4/4, báo cáo 4/4 mã"
+bd47,d1.cap-nhat-gia-hang-loat.s0101,1.8.1,step_budget,24,325174,Chưa biết,0,0,0,0,Đủ,"15 mã nguồn, 10 đổi giá bán, 5 giữ giá · cặp nhập/bán cũ và mới trùng 0/14, báo cáo 2/15 mã"
+bd47,d1.cap-nhat-gia-hang-loat.s0103,1.8.1,step_budget,24,174344,Chưa biết,0,0,0,0,Cần xét mảng rỗng,"4 mã nguồn, 4 đổi giá bán, 0 giữ giá · cặp nhập/bán cũ và mới trùng 0/4, báo cáo 0/4 mã"
+bd47,d1.cap-nhat-gia-hang-loat.s0117,1.8.1,step_budget,24,211747,Chưa biết,2,7516,0,0,Thiếu,"Tệp · có 0/1, qua kiểm tra 0, 0 thay đổi DB kể cả nhật ký"
+bd47,d1.dieu-chinh-ton-kho.s0100,1.8.1,step_budget,24,306698,Chưa biết,0,0,0,0,Cần xét mảng rỗng,"KHO-HK · 2026-11-30 · 10 dòng kiểm kê, 0 loại, 3 mã lệch, chênh giá vốn -1,245,000 đ · 0 thay đổi"
+bd47,d1.dieu-chinh-ton-kho.s0101,1.8.1,step_budget,24,242660,Chưa biết,2,9875,0,0,Đủ,"biến động tồn không khớp · dòng tồn khai 8, thấy 0 · 0 dòng thay đổi DB"

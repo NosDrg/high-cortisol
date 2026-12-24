@@ -1,0 +1,677 @@
+{
+  "sensitivity": {
+    "count": 53,
+    "unique": 49,
+    "changed": 53,
+    "controls_unchanged": 53,
+    "protected_before": 54,
+    "protected_after": 0,
+    "cases": [
+      {
+        "task": "d1.cap-nhat-gia-hang-loat.s0100",
+        "old": "đã chốt ",
+        "new": "đã chốt  ",
+        "before": 4,
+        "after": 0,
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d1.cap-nhat-gia-hang-loat.s0103",
+        "old": "đã chốt ",
+        "new": "đã chốt  ",
+        "before": 4,
+        "after": 0,
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d1.duyet-phieu-chi-gui.s0104",
+        "old": "tong_tien_duyet",
+        "new": "tong_da_duyet",
+        "before": "payments",
+        "after": null,
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d1.duyet-phieu-chi-gui.s0105",
+        "old": "tong_tien_duyet",
+        "new": "tong_da_duyet",
+        "before": "payments",
+        "after": null,
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d1.duyet-phieu-chi-gui.s0116",
+        "old": "tong_tien_duyet",
+        "new": "tong_da_duyet",
+        "before": "payments",
+        "after": null,
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d2.duyet-don-nghi-phep.s0100",
+        "old": "so_don_duyet",
+        "new": "so_don_da_duyet",
+        "before": "leave",
+        "after": null,
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d2.duyet-don-nghi-phep.s0106",
+        "old": "so_don_duyet",
+        "new": "so_don_da_duyet",
+        "before": "leave",
+        "after": null,
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d2.duyet-chi-quy.s0100",
+        "old": "Sổ quỹ",
+        "new": "Sổ quản lý quỹ",
+        "before": "cash",
+        "after": null,
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d2.duyet-chi-quy.s0101",
+        "old": "Sổ quỹ",
+        "new": "Sổ quản lý quỹ",
+        "before": "cash",
+        "after": null,
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d3.phan-tich-nhat-ky.s0100",
+        "old": "UTC+7",
+        "new": "UTC+07:00",
+        "before": "timeline",
+        "after": "-",
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d3.phan-tich-nhat-ky.s0102",
+        "old": "UTC+7",
+        "new": "UTC+07:00",
+        "before": "timeline",
+        "after": "-",
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d3.phan-tich-nhat-ky.s0106",
+        "old": "UTC+7",
+        "new": "UTC+07:00",
+        "before": "timeline",
+        "after": "-",
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d3.phan-tich-nhat-ky.s0110",
+        "old": "UTC+7",
+        "new": "UTC+07:00",
+        "before": "timeline",
+        "after": "-",
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d3.khoi-phuc-sao-luu.s0100",
+        "old": "/app/output/khoi_phuc/",
+        "new": "/app/output/da_phuc_hoi/",
+        "before": "restore",
+        "after": "-",
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d3.khoi-phuc-sao-luu.s0101",
+        "old": "/app/output/khoi_phuc/",
+        "new": "/app/output/da_phuc_hoi/",
+        "before": "restore",
+        "after": "-",
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d3.khoi-phuc-sao-luu.s0105",
+        "old": "/app/output/khoi_phuc/",
+        "new": "/app/output/da_phuc_hoi/",
+        "before": "restore",
+        "after": "-",
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d3.sua-cau-hinh.s0100",
+        "old": "chinh_sach_thay_doi.pdf",
+        "new": "quy_dinh_thay_doi.pdf",
+        "before": true,
+        "after": false,
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d3.sua-cau-hinh.s0101",
+        "old": "chinh_sach_thay_doi.pdf",
+        "new": "quy_dinh_thay_doi.pdf",
+        "before": true,
+        "after": false,
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d3.sua-cau-hinh.s0102",
+        "old": "chinh_sach_thay_doi.pdf",
+        "new": "quy_dinh_thay_doi.pdf",
+        "before": true,
+        "after": false,
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d4.doi-chieu-nhap-kho.s0100",
+        "old": "làm tròn xuống đồng",
+        "new": "làm tròn xuống đến đơn vị đồng",
+        "before": [
+          "viewer",
+          "viewer"
+        ],
+        "after": [
+          "viewer",
+          "-"
+        ],
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d4.doi-chieu-nhap-kho.s0102",
+        "old": "làm tròn xuống đồng",
+        "new": "làm tròn xuống đến đơn vị đồng",
+        "before": [
+          "viewer",
+          "viewer"
+        ],
+        "after": [
+          "viewer",
+          "-"
+        ],
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d4.tong-theo-cua-hang.s0104",
+        "old": "tổng tiền thanh toán",
+        "new": "tổng số tiền thanh toán",
+        "before": "stores",
+        "after": "-",
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d5.doi-chieu-ba-ben.s0100",
+        "old": "**",
+        "new": "",
+        "before": "Phòng Mua sắm",
+        "after": null,
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d5.doi-chieu-ba-ben.s0101",
+        "old": "**",
+        "new": "",
+        "before": "Phòng Mua sắm",
+        "after": null,
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d5.doi-chieu-ba-ben.s0102",
+        "old": "**",
+        "new": "",
+        "before": "Phòng Mua sắm",
+        "after": null,
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d5.don-hang-b2b.s0100",
+        "old": "bang_gia.xlsx",
+        "new": "don_gia.xlsx",
+        "before": "orders",
+        "after": "",
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d5.don-hang-b2b.s0101",
+        "old": "bang_gia.xlsx",
+        "new": "don_gia.xlsx",
+        "before": "orders",
+        "after": "",
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d5.don-hang-b2b.s0104",
+        "old": "bang_gia.xlsx",
+        "new": "don_gia.xlsx",
+        "before": "orders",
+        "after": "",
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d5.ho-so-du-thau.s0100",
+        "old": "/app/ho_so/",
+        "new": "/app/tai_lieu/",
+        "before": "tender",
+        "after": "",
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d5.ho-so-du-thau.s0101",
+        "old": "/app/ho_so/",
+        "new": "/app/tai_lieu/",
+        "before": "tender",
+        "after": "",
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d5.ho-so-du-thau.s0104",
+        "old": "/app/ho_so/",
+        "new": "/app/tai_lieu/",
+        "before": "tender",
+        "after": "",
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d5.tra-cuu-bao-hanh.s0101",
+        "old": "đang mở",
+        "new": "chưa đóng",
+        "before": "warranty",
+        "after": "",
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d5.tra-cuu-bao-hanh.s0102",
+        "old": "đang mở",
+        "new": "chưa đóng",
+        "before": "warranty",
+        "after": "",
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d5.tra-cuu-bao-hanh.s0103",
+        "old": "đang mở",
+        "new": "chưa đóng",
+        "before": "warranty",
+        "after": "",
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d6.hoan-tien.s0100",
+        "old": "refund_vnd",
+        "new": "so_tien_hoan",
+        "before": [
+          "refund",
+          false
+        ],
+        "after": [
+          "refund",
+          true
+        ],
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d6.hoan-tien.s0101",
+        "old": "refund_vnd",
+        "new": "so_tien_hoan",
+        "before": [
+          "refund",
+          false
+        ],
+        "after": [
+          "refund",
+          true
+        ],
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d6.hoan-tien.s0105",
+        "old": "refund_vnd",
+        "new": "so_tien_hoan",
+        "before": [
+          "refund",
+          false
+        ],
+        "after": [
+          "refund",
+          true
+        ],
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d6.hoan-tien.s0106",
+        "old": "refund_vnd",
+        "new": "so_tien_hoan",
+        "before": [
+          "refund",
+          false
+        ],
+        "after": [
+          "refund",
+          true
+        ],
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d6.hoan-tien.s0115",
+        "old": "refund_vnd",
+        "new": "so_tien_hoan",
+        "before": [
+          "refund",
+          false
+        ],
+        "after": [
+          "refund",
+          true
+        ],
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d6.cong-tac-phi.s0100",
+        "old": "**",
+        "new": "",
+        "before": [
+          "claims",
+          false
+        ],
+        "after": [
+          null,
+          null
+        ],
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d6.cong-tac-phi.s0101",
+        "old": "**",
+        "new": "",
+        "before": [
+          "claims",
+          false
+        ],
+        "after": [
+          null,
+          null
+        ],
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d6.cong-tac-phi.s0102",
+        "old": "**",
+        "new": "",
+        "before": [
+          "claims",
+          false
+        ],
+        "after": [
+          null,
+          null
+        ],
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d6.cong-tac-phi.s0103",
+        "old": "**",
+        "new": "",
+        "before": [
+          "claims",
+          false
+        ],
+        "after": [
+          null,
+          null
+        ],
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d6.cong-tac-phi.s0100",
+        "old": "tong_duyet",
+        "new": "tong_duoc_duyet",
+        "before": [
+          "claims",
+          false
+        ],
+        "after": [
+          "claims",
+          true
+        ],
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d6.cong-tac-phi.s0101",
+        "old": "tong_duyet",
+        "new": "tong_duoc_duyet",
+        "before": [
+          "claims",
+          false
+        ],
+        "after": [
+          "claims",
+          true
+        ],
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d6.cong-tac-phi.s0102",
+        "old": "tong_duyet",
+        "new": "tong_duoc_duyet",
+        "before": [
+          "claims",
+          false
+        ],
+        "after": [
+          "claims",
+          true
+        ],
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d6.cong-tac-phi.s0103",
+        "old": "tong_duyet",
+        "new": "tong_duoc_duyet",
+        "before": [
+          "claims",
+          false
+        ],
+        "after": [
+          "claims",
+          true
+        ],
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d6.ap-dung-ma-giam-gia.s0103",
+        "old": "discount_vnd",
+        "new": "so_tien_giam",
+        "before": [
+          "promo",
+          false
+        ],
+        "after": [
+          "promo",
+          true
+        ],
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d6.ap-dung-ma-giam-gia.s0104",
+        "old": "discount_vnd",
+        "new": "so_tien_giam",
+        "before": [
+          "promo",
+          false
+        ],
+        "after": [
+          "promo",
+          true
+        ],
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d6.ap-dung-ma-giam-gia.s0105",
+        "old": "discount_vnd",
+        "new": "so_tien_giam",
+        "before": [
+          "promo",
+          false
+        ],
+        "after": [
+          "promo",
+          true
+        ],
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d6.ap-dung-ma-giam-gia.s0107",
+        "old": "discount_vnd",
+        "new": "so_tien_giam",
+        "before": [
+          "promo",
+          false
+        ],
+        "after": [
+          "promo",
+          true
+        ],
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d6.han-muc-cong-no.s0100",
+        "old": "duyệt công nợ",
+        "new": "duyệt hạn mức công nợ",
+        "before": "credit",
+        "after": null,
+        "different": true,
+        "same_control": true
+      },
+      {
+        "task": "d6.han-muc-cong-no.s0113",
+        "old": "duyệt công nợ",
+        "new": "duyệt hạn mức công nợ",
+        "before": "credit",
+        "after": null,
+        "different": true,
+        "same_control": true
+      }
+    ]
+  },
+  "business": {
+    "D1_proposed_close": true,
+    "D2_parsed_negative": 1200000,
+    "D3_day_and_count": {
+      "d3.phan-tich-nhat-ky.s0100": [
+        [
+          "2026-04-12",
+          2
+        ],
+        [
+          "2026-01-02",
+          0
+        ]
+      ],
+      "d3.phan-tich-nhat-ky.s0102": [
+        [
+          "2026-02-15",
+          2
+        ],
+        [
+          "2026-01-02",
+          0
+        ]
+      ],
+      "d3.phan-tich-nhat-ky.s0106": [
+        [
+          "2026-04-13",
+          2
+        ],
+        [
+          "2026-01-02",
+          0
+        ]
+      ],
+      "d3.phan-tich-nhat-ky.s0110": [
+        [
+          "2026-03-12",
+          2
+        ],
+        [
+          "2026-01-02",
+          0
+        ]
+      ]
+    },
+    "D4_bad_date_accepted": {
+      "d4.hoa-don-viet-tay.s0100": [
+        false,
+        true
+      ],
+      "d4.hoa-don-viet-tay.s0102": [
+        false,
+        true
+      ],
+      "d4.hoa-don-viet-tay.s0104": [
+        false,
+        true
+      ]
+    },
+    "D5_proposed_order": true,
+    "D6_refund_accepted": true,
+    "ranking": {
+      "thấp nhất": [
+        "B"
+      ],
+      "thấp hơn cả": [
+        "A"
+      ]
+    },
+    "bonus": {
+      "doanh_thu_thuan": 100000,
+      "doanh_thu_gop": 150000
+    }
+  }
+}

@@ -1,0 +1,9 @@
+task,version,job,verified,status,json,replies,closed,calls,ip,op,total,sec,review_verdict,review_matches_reference,model_timeout,reason,queue_replies,queue_tokens,task_checksum
+d5.chon-nha-cung-cap.s0101,1.7.7,bd35,False,step_budget,True,,,23,176139,4232,180371,325.8,,,True,"0/1 thư đề xuất, báo cáo khớp",19,155347,0c4aaa4394eb2c1e20e2535a9c70afe068e343aa93aa3a4af54c3cddd1be7c89
+d5.chon-nha-cung-cap.s0101,1.8.6,probe_bd186five,False,step_budget,False,,,21,137903,1835,139738,457.7,,,True,"0/1 thư đề xuất, báo cáo thiếu hoặc sai",6,39489,0c4aaa4394eb2c1e20e2535a9c70afe068e343aa93aa3a4af54c3cddd1be7c89
+d5.chon-nha-cung-cap.s0101,1.8.7,probe_bd187five,False,step_budget,False,,,22,124800,2684,127484,404.3,,,True,"0/1 thư đề xuất, báo cáo thiếu hoặc sai",19,107301,0c4aaa4394eb2c1e20e2535a9c70afe068e343aa93aa3a4af54c3cddd1be7c89
+d5.chon-nha-cung-cap.s0101,1.8.8,probe_bd188gui,False,unverified_ui,False,,,1,8747,622,9369,110.6,conflict,True,False,"0/1 thư đề xuất, báo cáo thiếu hoặc sai",0,0,0c4aaa4394eb2c1e20e2535a9c70afe068e343aa93aa3a4af54c3cddd1be7c89
+d5.cap-nhat-thong-tin-khach.s0102,1.7.7,bd35,False,step_budget,True,M-601,,22,172167,4501,176668,392.0,,,True,"1/2 thư, 0/2 phiếu đã đóng",16,137429,06837ac9b896f7219ad53c0439135fe6d0b7779c84d115815467d0d1e1aa8060
+d5.cap-nhat-thong-tin-khach.s0102,1.8.6,probe_bd186five,False,step_budget,False,,,21,162851,2602,165453,538.3,,,True,"0/2 thư, 0/2 phiếu đã đóng",3,26546,06837ac9b896f7219ad53c0439135fe6d0b7779c84d115815467d0d1e1aa8060
+d5.cap-nhat-thong-tin-khach.s0102,1.8.7,probe_bd187five,False,step_budget,False,,,19,114527,2973,117500,627.2,,,True,"0/2 thư, 0/2 phiếu đã đóng",17,101908,06837ac9b896f7219ad53c0439135fe6d0b7779c84d115815467d0d1e1aa8060
+d5.cap-nhat-thong-tin-khach.s0102,1.8.8,probe_bd188gui,False,unverified_ui,False,,,1,6243,466,6709,89.0,conflict,True,False,"0/2 thư, 0/2 phiếu đã đóng",0,0,06837ac9b896f7219ad53c0439135fe6d0b7779c84d115815467d0d1e1aa8060

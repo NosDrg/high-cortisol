@@ -4,6 +4,8 @@
 
 **high-cortisol** là bộ điều khiển (harness) giúp mô hình VNPT AI đọc chứng từ, thao tác trên web hoặc máy tính ảo và kiểm tra kết quả đã lưu.
 
+**[Khôi phục trên máy khác](docs/ban-giao.md)** · [Cấu hình mẫu](config/.env.team.example) · [Các lỗi có thể tái hiện](docs/audit/README.md) · [Lịch sử thử nghiệm và token](docs/history/README.md)
+
 ## Phạm vi xử lý
 
 Bộ đề public có **100 bài thuộc 37 dạng**. Chọn nhóm để xem từng dạng, hạn chế và bài mẫu tương ứng. Sáu bài mẫu được tính riêng.

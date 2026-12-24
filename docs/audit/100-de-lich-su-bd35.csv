@@ -1,0 +1,101 @@
+Mã đề,Nhóm,Dạng bài,Phiên bản,Trạng thái agent bd35,Kết luận rà soát bd35,Mức bằng chứng bd35,Token bd35,Trong mẫu 12 v1.8.9,Ưu tiên đề xuất cho dạng bài
+d1.cap-nhat-gia-hang-loat.s0100,D1,Cập nhật giá hàng loạt,1.7.7,step_budget,Có sai lệch hoặc bỏ sót,Đủ để chỉ ra lỗi,183814,Ngoài mẫu,P1
+d1.cap-nhat-gia-hang-loat.s0101,D1,Cập nhật giá hàng loạt,1.7.7,step_budget,Thiếu đầu ra,Đủ để kết luận thiếu,173399,Ngoài mẫu,P1
+d1.cap-nhat-gia-hang-loat.s0103,D1,Cập nhật giá hàng loạt,1.7.7,step_budget,Có sai lệch hoặc bỏ sót,Đủ để chỉ ra lỗi,208978,Ngoài mẫu,P1
+d1.cap-nhat-gia-hang-loat.s0117,D1,Cập nhật giá hàng loạt,1.7.7,step_budget,Có sai lệch hoặc bỏ sót,Đủ để chỉ ra lỗi,283091,Ngoài mẫu,P1
+d1.dieu-chinh-ton-kho.s0100,D1,Điều chỉnh tồn kho,1.7.7,step_budget,Có sai lệch hoặc bỏ sót,Đủ để chỉ ra lỗi,254574,Ngoài mẫu,P1
+d1.dieu-chinh-ton-kho.s0101,D1,Điều chỉnh tồn kho,1.7.7,step_budget,Có sai lệch hoặc bỏ sót,Cờ kiểm tra ứng dụng,256032,Ngoài mẫu,P1
+d1.dieu-chinh-ton-kho.s0103,D1,Điều chỉnh tồn kho,1.7.7,step_budget,Có sai lệch hoặc bỏ sót,Cờ kiểm tra ứng dụng,250970,Ngoài mẫu,P1
+d1.dieu-chinh-ton-kho.s0105,D1,Điều chỉnh tồn kho,1.7.7,step_budget,Thiếu đầu ra,Đủ để kết luận thiếu,188756,Ngoài mẫu,P1
+d1.dieu-chinh-ton-kho.s0106,D1,Điều chỉnh tồn kho,1.7.7,step_budget,Có sai lệch hoặc bỏ sót,Đủ để chỉ ra lỗi,243093,Thiếu đầu ra,P1
+d1.nhap-kho-theo-giao-hang.s0105,D1,Nhập kho theo phiếu giao,1.7.7,step_budget,Có sai lệch hoặc bỏ sót,Đủ để chỉ ra lỗi,242695,Đạt,P1
+d1.nhap-kho-theo-giao-hang.s0106,D1,Nhập kho theo phiếu giao,1.7.7,step_budget,Thiếu đầu ra,Đủ để kết luận thiếu,208807,Ngoài mẫu,P1
+d1.nhap-kho-theo-giao-hang.s0111,D1,Nhập kho theo phiếu giao,1.7.7,step_budget,Thiếu đầu ra,Đủ để kết luận thiếu,182384,Ngoài mẫu,P1
+d1.nhap-kho-theo-giao-hang.s0112,D1,Nhập kho theo phiếu giao,1.7.7,step_budget,Thiếu đầu ra,Đủ để kết luận thiếu,246294,Ngoài mẫu,P1
+d1.nhap-kho-theo-giao-hang.s0125,D1,Nhập kho theo phiếu giao,1.7.7,step_budget,Có sai lệch hoặc bỏ sót,Đủ để chỉ ra lỗi,210145,Ngoài mẫu,P1
+d1.duyet-phieu-chi-gui.s0104,D1,Duyệt phiếu chi,1.7.7,finished,Khớp phần đã kiểm,Đã so từng quyết định,43917,Ngoài mẫu,P1
+d1.duyet-phieu-chi-gui.s0105,D1,Duyệt phiếu chi,1.7.7,step_budget,Có sai lệch hoặc bỏ sót,Đủ để chỉ ra lỗi,178153,Ngoài mẫu,P1
+d1.duyet-phieu-chi-gui.s0116,D1,Duyệt phiếu chi,1.7.7,step_budget,Có sai lệch hoặc bỏ sót,Đủ để chỉ ra lỗi,223584,Đạt,P1
+d2.dien-gia-tri.s0100,D2,Điền giá trị,1.7.7,finished,Chưa phát hiện lỗi,Chưa xác minh toàn bộ,131857,Ngoài mẫu,P0
+d2.dien-gia-tri.s0101,D2,Điền giá trị,1.7.7,finished,Chưa phát hiện lỗi,Chưa xác minh toàn bộ,87313,Ngoài mẫu,P0
+d2.cong-theo-thang.s0100,D2,Cộng theo tháng,1.7.7,finished,Chưa phát hiện lỗi,Chưa xác minh toàn bộ,272363,Ngoài mẫu,P0
+d2.cong-theo-thang.s0101,D2,Cộng theo tháng,1.7.7,finished,Chưa phát hiện lỗi,Chưa xác minh toàn bộ,131552,Ngoài mẫu,P0
+d2.max-theo-nhom.s0100,D2,Tìm giá trị lớn nhất theo nhóm,1.7.7,finished,Chưa phát hiện lỗi,Chưa xác minh toàn bộ,95788,Ngoài mẫu,P0
+d2.max-theo-nhom.s0101,D2,Tìm giá trị lớn nhất theo nhóm,1.7.7,finished,Chưa phát hiện lỗi,Chưa xác minh toàn bộ,331613,Ngoài mẫu,P0
+d2.tach-thanh-dong.s0100,D2,Tách thành dòng,1.7.7,finished,Chưa phát hiện lỗi,Chưa xác minh toàn bộ,73056,Ngoài mẫu,P0
+d2.tach-thanh-dong.s0101,D2,Tách thành dòng,1.7.7,finished,Chưa phát hiện lỗi,Chưa xác minh toàn bộ,70385,Ngoài mẫu,P0
+d2.bang-cong-luong.s0100,D2,Tính lương,1.7.7,finished,Chưa phát hiện lỗi,Chưa xác minh toàn bộ,244585,Ngoài mẫu,P0
+d2.bang-cong-luong.s0101,D2,Tính lương,1.7.7,finished,Chưa phát hiện lỗi,Chưa xác minh toàn bộ,135121,Ngoài mẫu,P0
+d2.duyet-thanh-toan-ncc.s0100,D2,Xét thanh toán nhà cung cấp,1.7.7,finished,Chưa phát hiện lỗi,Chưa xác minh toàn bộ,246521,Ngoài mẫu,P0
+d2.duyet-thanh-toan-ncc.s0101,D2,Xét thanh toán nhà cung cấp,1.7.7,finished,Chưa phát hiện lỗi,Chưa xác minh toàn bộ,131798,Ngoài mẫu,P0
+d2.duyet-thanh-toan-ncc.s0102,D2,Xét thanh toán nhà cung cấp,1.7.7,finished,Chưa phát hiện lỗi,Chưa xác minh toàn bộ,150047,Ngoài mẫu,P0
+d2.duyet-chi-quy.s0100,D2,Duyệt chi quỹ,1.7.7,finished,Khớp phần đã kiểm,Đã so từng quyết định,141131,Ngoài mẫu,P1
+d2.duyet-chi-quy.s0101,D2,Duyệt chi quỹ,1.7.7,step_budget,Có sai lệch hoặc bỏ sót,Đủ để chỉ ra lỗi,195116,Đạt,P1
+d2.duyet-don-nghi-phep.s0100,D2,Duyệt đơn nghỉ phép,1.7.7,finished,Chưa phát hiện lỗi,Chưa xác minh toàn bộ,38620,Ngoài mẫu,P1
+d2.duyet-don-nghi-phep.s0106,D2,Duyệt đơn nghỉ phép,1.7.7,unverified_ui,Thiếu đầu ra,Đủ để kết luận thiếu,17050,Ngoài mẫu,P1
+d3.don-thu-muc-chung.s0100,D3,Dọn thư mục chung,1.7.7,finished,Có sai lệch hoặc bỏ sót,Đủ để chỉ ra lỗi,166325,Ngoài mẫu,P1
+d3.don-thu-muc-chung.s0102,D3,Dọn thư mục chung,1.7.7,finished,Chưa phát hiện lỗi,Chưa xác minh toàn bộ,132193,Ngoài mẫu,P1
+d3.don-thu-muc-chung.s0103,D3,Dọn thư mục chung,1.7.7,finished,Khớp phần đã kiểm,Đã so nguồn và đích,78601,Ngoài mẫu,P1
+d3.don-thu-muc-chung.s0114,D3,Dọn thư mục chung,1.7.7,finished,Khớp phần đã kiểm,Đã so nguồn và đích,73913,Ngoài mẫu,P1
+d3.ra-soat-du-lieu-ca-nhan.s0100,D3,Rà soát dữ liệu cá nhân,1.7.7,finished,Chưa phát hiện lỗi,Chưa xác minh toàn bộ,284677,Ngoài mẫu,P1
+d3.ra-soat-du-lieu-ca-nhan.s0105,D3,Rà soát dữ liệu cá nhân,1.7.7,finished,Chưa phát hiện lỗi,Chưa xác minh toàn bộ,235214,Ngoài mẫu,P1
+d3.ra-soat-du-lieu-ca-nhan.s0106,D3,Rà soát dữ liệu cá nhân,1.7.7,finished,Chưa phát hiện lỗi,Chưa xác minh toàn bộ,125100,Ngoài mẫu,P1
+d3.khoi-phuc-sao-luu.s0100,D3,Khôi phục sao lưu,1.7.7,finished,Có sai lệch hoặc bỏ sót,Đủ để chỉ ra lỗi,234255,Ngoài mẫu,P1
+d3.khoi-phuc-sao-luu.s0101,D3,Khôi phục sao lưu,1.7.7,finished,Có sai lệch hoặc bỏ sót,Đủ để chỉ ra lỗi,192851,Sai nội dung hoặc chưa đủ,P1
+d3.khoi-phuc-sao-luu.s0105,D3,Khôi phục sao lưu,1.7.7,finished,Có sai lệch hoặc bỏ sót,Đủ để chỉ ra lỗi,193937,Ngoài mẫu,P1
+d3.sua-cau-hinh.s0100,D3,Cập nhật cấu hình,1.7.7,step_budget,Thiếu đầu ra,Đủ để kết luận thiếu,333809,Ngoài mẫu,P1
+d3.sua-cau-hinh.s0101,D3,Cập nhật cấu hình,1.7.7,finished,Chưa phát hiện lỗi,Chưa xác minh thẩm quyền từng phiếu,140817,Ngoài mẫu,P1
+d3.sua-cau-hinh.s0102,D3,Cập nhật cấu hình,1.7.7,finished,Chưa phát hiện lỗi,Chưa xác minh thẩm quyền từng phiếu,137752,Ngoài mẫu,P1
+d3.phan-tich-nhat-ky.s0100,D3,Phân tích nhật ký,1.7.7,step_budget,Có sai lệch hoặc bỏ sót,Lệch phép đối chiếu,249164,Sai nội dung hoặc chưa đủ,P1
+d3.phan-tich-nhat-ky.s0102,D3,Phân tích nhật ký,1.7.7,finished,Có sai lệch hoặc bỏ sót,Lệch phép đối chiếu,98886,Ngoài mẫu,P1
+d3.phan-tich-nhat-ky.s0106,D3,Phân tích nhật ký,1.7.7,finished,Có sai lệch hoặc bỏ sót,Lệch phép đối chiếu,76055,Ngoài mẫu,P1
+d3.phan-tich-nhat-ky.s0110,D3,Phân tích nhật ký,1.7.7,finished,Khớp phần đã kiểm,Đã tính lại,236584,Ngoài mẫu,P1
+d4.trich-cong-van.s0100,D4,Trích công văn,1.7.7,finished,Chưa phát hiện lỗi,Chưa xác minh toàn bộ,165394,Ngoài mẫu,P0
+d4.trich-cong-van.s0101,D4,Trích công văn,1.7.7,finished,Chưa phát hiện lỗi,Chưa xác minh toàn bộ,39471,Ngoài mẫu,P0
+d4.tra-danh-sach.s0102,D4,Tra danh sách,1.7.7,finished,Chưa phát hiện lỗi,Chưa xác minh toàn bộ,48634,Ngoài mẫu,P0
+d4.hoa-don-viet-tay.s0100,D4,Đọc phiếu thu viết tay,1.7.7,finished,Chưa phát hiện lỗi,Chưa xác minh toàn bộ,37159,Ngoài mẫu,P0
+d4.hoa-don-viet-tay.s0102,D4,Đọc phiếu thu viết tay,1.7.7,finished,Chưa phát hiện lỗi,Chưa xác minh toàn bộ,129189,Ngoài mẫu,P0
+d4.hoa-don-viet-tay.s0104,D4,Đọc phiếu thu viết tay,1.7.7,finished,Chưa phát hiện lỗi,Chưa xác minh toàn bộ,45863,Ngoài mẫu,P0
+d4.tim-hoa-don.s0100,D4,Tìm hóa đơn từ ảnh,1.7.7,finished,Chưa phát hiện lỗi,Chưa xác minh toàn bộ,80052,Ngoài mẫu,P1
+d4.tong-theo-cua-hang.s0104,D4,Tổng hợp theo cửa hàng,1.7.7,step_budget,Thiếu đầu ra,Đủ để kết luận thiếu,176731,Thiếu đầu ra,P1
+d4.doi-chieu-nhap-kho.s0100,D4,Đối chiếu nhập kho,1.7.7,step_budget,Thiếu đầu ra,Đủ để kết luận thiếu,194019,Sai nội dung hoặc chưa đủ,P1
+d4.doi-chieu-nhap-kho.s0102,D4,Đối chiếu nhập kho,1.7.7,step_budget,Khớp phần đã kiểm,Đã so từng trường,158760,Ngoài mẫu,P1
+d4.xem-bao-cao.s0100,D4,Xem báo cáo,1.7.7,time_budget,Thiếu đầu ra,Đủ để kết luận thiếu,108725,Ngoài mẫu,P1
+d4.xem-bao-cao.s0101,D4,Xem báo cáo,1.7.7,finished,Chưa phát hiện lỗi,Chưa xác minh toàn bộ,97105,Ngoài mẫu,P1
+d4.xem-hop-dong.s0100,D4,Xem hợp đồng,1.7.7,step_budget,Khớp phần đã kiểm,Đã so từng trường,160323,Ngoài mẫu,P1
+d4.xem-hop-dong.s0101,D4,Xem hợp đồng,1.7.7,finished,Chưa phát hiện lỗi,Chưa xác minh toàn bộ,77915,Ngoài mẫu,P1
+d4.xem-tim-hoa-don.s0100,D4,Tìm hóa đơn trong ứng dụng,1.7.7,finished,Chưa phát hiện lỗi,Chưa xác minh toàn bộ,75902,Ngoài mẫu,P1
+d4.xem-tim-hoa-don.s0103,D4,Tìm hóa đơn trong ứng dụng,1.7.7,step_budget,Thiếu đầu ra,Đủ để kết luận thiếu,181891,Ngoài mẫu,P1
+d5.cap-nhat-thong-tin-khach.s0100,D5,Cập nhật hồ sơ khách,1.7.7,step_budget,Có sai lệch hoặc bỏ sót,Cờ kiểm tra ứng dụng,166701,Thiếu đầu ra,P0
+d5.cap-nhat-thong-tin-khach.s0102,D5,Cập nhật hồ sơ khách,1.7.7,step_budget,Có sai lệch hoặc bỏ sót,Cờ kiểm tra ứng dụng,176668,Ngoài mẫu,P0
+d5.tra-cuu-bao-hanh.s0101,D5,Tra cứu bảo hành,1.7.7,time_budget,Thiếu đầu ra,Đủ để kết luận thiếu,307879,Ngoài mẫu,P1
+d5.tra-cuu-bao-hanh.s0102,D5,Tra cứu bảo hành,1.7.7,step_budget,Có sai lệch hoặc bỏ sót,Cờ kiểm tra ứng dụng,224373,Ngoài mẫu,P1
+d5.tra-cuu-bao-hanh.s0103,D5,Tra cứu bảo hành,1.7.7,step_budget,Có sai lệch hoặc bỏ sót,Cờ kiểm tra ứng dụng,229593,Ngoài mẫu,P1
+d5.chon-nha-cung-cap.s0101,D5,Chọn nhà cung cấp,1.7.7,step_budget,Có sai lệch hoặc bỏ sót,Cờ kiểm tra ứng dụng,180371,Ngoài mẫu,P1
+d5.chon-nha-cung-cap.s0103,D5,Chọn nhà cung cấp,1.7.7,step_budget,Có sai lệch hoặc bỏ sót,Cờ kiểm tra ứng dụng,161969,Thiếu đầu ra,P1
+d5.ho-so-du-thau.s0100,D5,Lập hồ sơ dự thầu,1.7.7,time_budget,Thiếu đầu ra,Đủ để kết luận thiếu,341007,Ngoài mẫu,P1
+d5.ho-so-du-thau.s0101,D5,Lập hồ sơ dự thầu,1.7.7,unverified_decision,Có sai lệch hoặc bỏ sót,Cờ kiểm tra ứng dụng,234392,Ngoài mẫu,P1
+d5.ho-so-du-thau.s0104,D5,Lập hồ sơ dự thầu,1.7.7,step_budget,Có sai lệch hoặc bỏ sót,Cờ kiểm tra ứng dụng,251236,Ngoài mẫu,P1
+d5.don-hang-b2b.s0100,D5,Xử lý đơn B2B,1.7.7,finished,Có sai lệch hoặc bỏ sót,Thiếu cả đơn và phản hồi,365407,Ngoài mẫu,P0
+d5.don-hang-b2b.s0101,D5,Xử lý đơn B2B,1.7.7,time_budget,Có sai lệch hoặc bỏ sót,Thiếu cả đơn và phản hồi,509483,Ngoài mẫu,P0
+d5.don-hang-b2b.s0104,D5,Xử lý đơn B2B,1.7.7,step_budget,Có sai lệch hoặc bỏ sót,Đủ để chỉ ra lỗi,227285,Ngoài mẫu,P0
+d5.doi-chieu-ba-ben.s0100,D5,Đối chiếu ba bên,1.7.7,step_budget,Có sai lệch hoặc bỏ sót,Cờ kiểm tra ứng dụng,455197,Ngoài mẫu,P0
+d5.doi-chieu-ba-ben.s0101,D5,Đối chiếu ba bên,1.7.7,time_budget,Thiếu đầu ra,Đủ để kết luận thiếu,285337,Ngoài mẫu,P0
+d5.doi-chieu-ba-ben.s0102,D5,Đối chiếu ba bên,1.7.7,step_budget,Có sai lệch hoặc bỏ sót,Cờ kiểm tra ứng dụng,304235,Ngoài mẫu,P0
+d6.ap-dung-ma-giam-gia.s0103,D6,Áp dụng mã giảm giá,1.7.7,finished,Chưa phát hiện lỗi,Chưa xác minh toàn bộ,39651,Ngoài mẫu,P1
+d6.ap-dung-ma-giam-gia.s0104,D6,Áp dụng mã giảm giá,1.7.7,unverified_decision,Thiếu đầu ra,Đủ để kết luận thiếu,76824,Ngoài mẫu,P1
+d6.ap-dung-ma-giam-gia.s0105,D6,Áp dụng mã giảm giá,1.7.7,finished,Chưa phát hiện lỗi,Chưa xác minh toàn bộ,64911,Ngoài mẫu,P1
+d6.ap-dung-ma-giam-gia.s0107,D6,Áp dụng mã giảm giá,1.7.7,finished,Chưa phát hiện lỗi,Chưa xác minh toàn bộ,12329,Ngoài mẫu,P1
+d6.hoan-tien.s0100,D6,Hoàn tiền,1.7.7,finished,Khớp phần đã kiểm,Đã so đơn và từng phiếu hoàn,12445,Ngoài mẫu,P0
+d6.hoan-tien.s0101,D6,Hoàn tiền,1.7.7,finished,Khớp phần đã kiểm,Đã so đơn và từng phiếu hoàn,16917,Ngoài mẫu,P0
+d6.hoan-tien.s0105,D6,Hoàn tiền,1.7.7,finished,Khớp phần đã kiểm,Đã so đơn và từng phiếu hoàn,12088,Ngoài mẫu,P0
+d6.hoan-tien.s0106,D6,Hoàn tiền,1.7.7,finished,Khớp phần đã kiểm,Đã so đơn và từng phiếu hoàn,8797,Ngoài mẫu,P0
+d6.hoan-tien.s0115,D6,Hoàn tiền,1.7.7,finished,Khớp phần đã kiểm,Đã so đơn và từng phiếu hoàn,16505,Ngoài mẫu,P0
+d6.cong-tac-phi.s0100,D6,Công tác phí,1.7.7,step_budget,Có sai lệch hoặc bỏ sót,Đủ để chỉ ra lỗi,238628,Ngoài mẫu,P1
+d6.cong-tac-phi.s0101,D6,Công tác phí,1.7.7,finished,Chưa phát hiện lỗi,Chưa kiểm hết quy chế,17338,Ngoài mẫu,P1
+d6.cong-tac-phi.s0102,D6,Công tác phí,1.7.7,unverified_decision,Thiếu đầu ra,Đủ để kết luận thiếu,51113,Ngoài mẫu,P1
+d6.cong-tac-phi.s0103,D6,Công tác phí,1.7.7,step_budget,Có sai lệch hoặc bỏ sót,Đủ để chỉ ra lỗi,264903,Thiếu đầu ra,P1
+d6.duyet-nghi-phep.s0100,D6,Nghỉ phép,1.7.7,step_budget,Có sai lệch hoặc bỏ sót,Cờ kiểm tra ứng dụng,151809,Ngoài mẫu,P1
+d6.duyet-nghi-phep.s0102,D6,Nghỉ phép,1.7.7,step_budget,Có sai lệch hoặc bỏ sót,Cờ kiểm tra ứng dụng,149326,Ngoài mẫu,P1
+d6.han-muc-cong-no.s0100,D6,Hạn mức công nợ,1.7.7,step_budget,Có sai lệch hoặc bỏ sót,Cờ kiểm tra ứng dụng,144572,Thiếu đầu ra,P1
+d6.han-muc-cong-no.s0113,D6,Hạn mức công nợ,1.7.7,interrupted,Thiếu đầu ra,Đủ để kết luận thiếu,55557,Ngoài mẫu,P1

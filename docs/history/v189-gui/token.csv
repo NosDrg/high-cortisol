@@ -1,0 +1,7 @@
+version,task,status,input,output,total,responses,timeout
+v1.8.8 lần 1,d5.chon-nha-cung-cap.s0101,unverified_ui,8747,622,9369,1,False
+v1.8.8 lần 1,d5.cap-nhat-thong-tin-khach.s0102,unverified_ui,6243,466,6709,1,False
+v1.8.8 lần 2,d5.chon-nha-cung-cap.s0101,unverified_ui,8747,703,9450,1,True
+v1.8.8 lần 2,d5.cap-nhat-thong-tin-khach.s0102,unverified_ui,6243,510,6753,1,True
+v1.8.9,d5.chon-nha-cung-cap.s0101,finished,42700,2744,45444,4,False
+v1.8.9,d5.cap-nhat-thong-tin-khach.s0102,finished,31194,2101,33295,4,False

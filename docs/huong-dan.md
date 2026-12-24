@@ -2,6 +2,8 @@
 
 [Quay lại README](../README.md) · [Phạm vi kiểm chứng](kiem-chung-1.9.0.md)
 
+Khi chuyển máy, xem [bản hướng dẫn bàn giao](ban-giao.md) để khôi phục bộ kit, cấu hình và chạy lại các phép thử D1–D6.
+
 ## Chạy kiểm thử không dùng API
 
 Dùng Python 3.12 tại thư mục gốc. Ví dụ trên PowerShell.

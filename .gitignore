@@ -36,3 +36,13 @@ vendor/
 *.pkl
 *.sqlite*
 *.jsonl
+
+# Only sanitized templates are tracked. Real keys stay outside this checkout.
+!/config/.env.team.example
+!/config/api-keys.json.example
+**/.track2-env-*.json
+/private/
+/recovery/
+*.bundle
+*.7z
+*.tar.gz

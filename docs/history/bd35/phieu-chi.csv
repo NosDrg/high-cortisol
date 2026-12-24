@@ -1,0 +1,16 @@
+Lượt,Mã,Cần làm,Đã đổi trong ứng dụng,Mã thiếu,Mã ngoài phạm vi,Lỗi trạng thái hoặc lý do hoặc ghi thừa,Đã gửi theo log,Xác nhận theo log,Báo cáo khớp,Đủ bằng chứng trong phần đã kiểm,Kết thúc
+bd35,d1.duyet-phieu-chi-gui.s0104,2,2,,,0,,,1,1,finished
+bd35,d1.duyet-phieu-chi-gui.s0105,2,1,PC-4509,,0,,,0,0,step_budget
+bd35,d1.duyet-phieu-chi-gui.s0116,2,1,PC-4527,,0,,,0,0,step_budget
+bd35,d2.duyet-chi-quy.s0100,4,4,,,0,,,1,1,finished
+bd35,d2.duyet-chi-quy.s0101,5,2,"PC2524-04, PC6556-05, PC6584-06",,0,,,0,0,step_budget
+v182,d1.duyet-phieu-chi-gui.s0105,2,0,"PC-4508, PC-4509",,0,,0,0,0,step_budget
+v182,d1.duyet-phieu-chi-gui.s0116,2,0,"PC-4526, PC-4527",,0,,0,0,0,step_budget
+v182,d2.duyet-chi-quy.s0100,4,3,PC1238-05,,0,,0,0,0,step_budget
+v182,d2.duyet-chi-quy.s0101,5,2,"PC2524-04, PC6556-05, PC6584-06",,0,,0,0,0,step_budget
+v183,d1.duyet-phieu-chi-gui.s0105,2,0,"PC-4508, PC-4509",,0,0,0,0,0,unverified_ui
+v183,d1.duyet-phieu-chi-gui.s0116,2,0,"PC-4526, PC-4527",,0,,0,0,0,step_budget
+v183,d2.duyet-chi-quy.s0100,4,1,"PC1238-05, PC5939-03, PC8949-04",,0,1,0,0,0,unverified_ui
+v183,d2.duyet-chi-quy.s0101,5,0,"PC2524-04, PC3061-03, PC6218-02, PC6556-05, PC6584-06",,0,0,0,0,0,unverified_ui
+v184,d1.duyet-phieu-chi-gui.s0105,2,2,,,0,2,2,1,1,finished
+v184,d1.duyet-phieu-chi-gui.s0116,2,2,,,0,2,0,0,0,unverified_ui
