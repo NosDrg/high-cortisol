@@ -14,6 +14,9 @@ def code(value,pattern):
     return value
 
 def integer(value,minimum=0):
+    if isinstance(value,str):
+        cleaned=re.sub(r'[.,\s]+','',value.strip())
+        if cleaned.isdigit():value=int(cleaned)
     need(type(value)==int and minimum<=value<10**13,'Cần số nguyên hợp lệ')
     return value
 
@@ -22,21 +25,25 @@ def draft(mail,to,subject,body):
 
 def quotes(data,*,breakdown=None):
     """Per-warehouse full packs, discount, then freight. Require this policy explicitly."""
-    need(data['rule']=='packs_per_warehouse_net','Đọc lại quy chế tính giá từng kho')
+    req=('rule','mail','to','date','days','demand','count','quotes')
+    need(isinstance(data,dict) and all(k in data for k in req),
+         'Thiếu trường bắt buộc: '+', '.join(k for k in req if not isinstance(data,dict) or k not in data))
+    need(data['rule']=='packs_per_warehouse_net',f'Trường rule={data["rule"]!r} không hợp lệ, cần "packs_per_warehouse_net"')
     today=datetime.strptime(data['date'],'%Y-%m-%d').date()
     days=integer(data['days'],1)
     warehouses=data['demand']
-    need(isinstance(warehouses,list) and 0<len(warehouses)<=30,'Thiếu nhu cầu theo kho')
+    need(isinstance(warehouses,list) and 0<len(warehouses)<=30,'Trường demand phải là mảng số lượng theo kho')
     offers=data['quotes']
-    need(isinstance(offers,dict) and offers and len(offers)==integer(data['count'],1),'Thiếu báo giá')
+    need(isinstance(offers,dict) and offers and len(offers)==integer(data['count'],1),'Trường quotes phải có đúng count báo giá')
     costs={}
     rejected={}
     for vendor,fields in offers.items():
         code(vendor,VENDOR)
+        need(isinstance(fields,list) and len(fields)==10,f'Báo giá {vendor} phải có đúng 10 phần tử')
         pack,price,threshold,pct,fee,free,lead,end,signed,sealed=fields
-        for num in (pack,price,threshold):integer(num,1)
-        for num in (pct,fee,free,lead):integer(num)
-        need(pct<100 and type(signed)==type(sealed)==bool,'Kiểm tra tỷ lệ, chữ ký và dấu')
+        pack,price,threshold=integer(pack,1),integer(price,1),integer(threshold,1)
+        pct,fee,free,lead=integer(pct),integer(fee),integer(free),integer(lead)
+        need(pct<100 and type(signed)==type(sealed)==bool,f'Báo giá {vendor}: kiểm tra tỷ lệ giảm, chữ ký và dấu')
         expiry=datetime.strptime(end,'%Y-%m-%d').date()
         if expiry<today:rejected[vendor]='HET_HIEU_LUC'
         elif not signed or not sealed:rejected[vendor]='THIEU_DAU_CHU_KY'
@@ -63,6 +70,10 @@ def quotes(data,*,breakdown=None):
     return report,{msg['mail']:msg},{},costs
 
 def profiles(data):
+    req=('count','messages','tickets')
+    need(isinstance(data,dict) and all(k in data for k in req),
+         'Thiếu trường gốc '+', '.join(k for k in req if not isinstance(data,dict) or k not in data)+
+         '. Phải trả đúng mẫu {"count":...,"messages":[...],"tickets":{...}}')
     tickets=data['tickets']
     need(isinstance(tickets,dict) and tickets and len(tickets)==integer(data['count'],1),'Thiếu hồ sơ trong phạm vi')
     latest={}

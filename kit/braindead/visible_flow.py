@@ -19,6 +19,9 @@ def select(d):
     if w.kind=='credit' and set(d.env.report_keys)=={'da_duyet','tu_choi'} and 'quy chế bán chịu' in d.env.task:return credit
 
 def number(n):
+    if isinstance(n,str):
+        cleaned=re.sub(r'[.,\s]+','',n.strip())
+        if cleaned.isdigit():n=int(cleaned)
     require(type(n)==int and 0<=n<10**14,'Số liệu ngoài phạm vi')
     return n
 
@@ -63,8 +66,14 @@ async def viewer(s,opening):
     for _ in range(3):
         if not _is_blank(first):break
         first=(await see(s,['wait'],['view']))[-1]
-    layout=await s.ask('viewer_next','Bước này CHỈ tìm tọa độ nút Trang sau/Trang tiếp để lật sang trang 2 (CHƯA cần tính hay trả lời đáp án biểu mẫu cuối). Trả {"next":[x,y]} là tọa độ tâm nút trên màn hình 1280x800, đặt ready=true khi thấy nút chuyển trang.',[first])
-    pt=position(layout['next'])
+    prompt='Bước này CHỈ tìm tọa độ nút Trang sau/Trang tiếp để lật sang trang 2 (CHƯA cần tính hay trả lời đáp án biểu mẫu cuối). Trả {"next":[x,y]} theo pixel thật trên màn hình 1280x800 (0 < x < 1280, 0 < y < 800; KHÔNG dùng thang chuẩn hóa 0-1000), đặt ready=true khi thấy nút chuyển trang.'
+    layout=await s.ask('viewer_next',prompt,[first])
+    try:
+        pt=position(layout['next'])
+    except (ValueError,KeyError,TypeError):
+        bad=layout.get('next') if isinstance(layout,dict) else layout
+        layout=await s.ask('viewer_next',prompt+f' Lần trước tọa độ {bad} không hợp lệ; phải là pixel thật trong khoảng 0 < x < 1280 và 0 < y < 800.',[first])
+        pt=position(layout['next'])
     require(pt[1]<100 or pt[1]>700,'Chưa nhận diện thanh công cụ')
     second=(await see(s,pt))[-1]
     require(second!=first,'Chưa sang trang hai')
