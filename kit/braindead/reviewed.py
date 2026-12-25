@@ -70,11 +70,15 @@ class Session:
             require(self.index<self.e.max_steps and self.time_left()>12,'Hết thời gian xác minh')
             self.index+=1
             self.started=True
-            model=models.get('v-flash' if attempt else 'v-pro',self.e.models[0])
+            fast=models.get('v-flash') or (self.e.models[-1] if len(self.e.models)>1 else self.e.models[0])
+            model=fast if attempt else models.get('v-pro',self.e.models[0])
+            req=dict(model=model,messages=msgs,tools=[tool],
+                stream=False,tool_choice='required',parallel_tool_calls=False,
+                max_tokens=2000 if self._last_timeout else 4000,temperature=0.1,timeout=min(65,self.time_left()-5))
+            if self._last_timeout:
+                req['reasoning_effort']='low'
             try:
-                response=await self.e.complete(dict(model=model,messages=msgs,tools=[tool],
-                    stream=False,tool_choice='required',parallel_tool_calls=False,
-                    max_tokens=4000,temperature=0.1,timeout=min(65,self.time_left()-5)))
+                response=await self.e.complete(req)
             except Exception as ex:
                 if not (isinstance(ex,TimeoutError) or type(ex).__name__=='APITimeoutError'):raise
                 self.e.trace['extra']['model_timeout']=True

@@ -90,10 +90,14 @@ async def viewer(s,opening):
     require(second!=first,'Chưa sang trang hai')
     ocr_save=_ocr_button(getattr(s.env,'screen_rows',None))
     def valid(x):
+        req=('vat','subtotal','invoice','received')
+        require(isinstance(x,dict) and all(k in x for k in req),
+                'Thiếu trường bắt buộc: '+', '.join(k for k in req if not isinstance(x,dict) or k not in x)+
+                '. Phải trả đúng 4 khóa {"vat":...,"subtotal":...,"invoice":{...},"received":{...}}')
         reconcile(x)
-        return {k:x[k] for k in ('vat','subtotal','invoice','received')}
+        return {k:x[k] for k in req}
     pages=[first,second]
-    data=await s.pair('invoice_reconcile','Chép 2 bảng với tên hàng nguyên văn và thuế suất, đối chiếu số dòng. Trả {"vat":phần_trăm,"subtotal":tiền_hàng_trước_thuế_trên_hóa_đơn,"invoice":{"tên":[lượng_hóa_đơn,đơn_giá,thành_tiền]},"received":{"tên":lượng_nhận_đạt}}.',pages,valid)
+    data=await s.pair('invoice_reconcile','Chép 2 bảng với tên hàng nguyên văn và thuế suất, đối chiếu số dòng. Chỉ trả JSON đúng 4 khóa: {"vat":phần_trăm,"subtotal":tiền_hàng_trước_thuế_trên_hóa_đơn,"invoice":{"tên":[lượng_hóa_đơn,đơn_giá,thành_tiền]},"received":{"tên":lượng_nhận_đạt}}. KHÔNG trả tên trường biểu mẫu đích.',pages,valid)
     answer=reconcile(data)
     form_prompt='Xác định tâm ô Tên mặt hàng nhận thiếu và nút Lưu đáp án. Kiểm tra đủ 3 trường theo đúng thứ tự đề. Trả {"first":[x,y],"save":[x,y]} trên màn hình 1280x800.'
     form_hint=''
@@ -308,8 +312,8 @@ async def credit(s,opening):
         await see(s,[520,112],[1116,179])
     require(s.index+2*len(scope['orders'])+2<=s.e.max_steps,'Không đủ lượt kiểm tra sau duyệt')
     plan=decide_credit(scope,accounts,today)
-    await s.verify('credit_plan',plan,[*pdf,*details.values(),encode(accounts)],
-                   'Kiểm tra giá trị từng đơn, khách hàng và thứ tự. previous là dư nợ cộng các đơn đã duyệt trước trong lượt này. reason null nếu duyệt.')
+    await s.verify('credit_plan',plan,[pdf[-1],encode(dict(scope=scope,accounts=accounts))],
+                   'Kiểm tra giá trị từng đơn, khách hàng và thứ tự theo scope và accounts đã xác minh. previous là dư nợ cộng các đơn đã duyệt trước trong lượt này. reason null nếu duyệt.')
     s.book.plan(plan)
     for oid,item in plan.items():
         require(green(s.wf.views[-1],974,180),'Không có danh sách chờ')
