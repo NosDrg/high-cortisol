@@ -79,7 +79,7 @@ async def viewer(s,opening):
     require(second!=first,'Chưa sang trang hai')
     def valid(x):
         reconcile(x)
-        return x
+        return {k:x[k] for k in ('vat','subtotal','invoice','received')}
     pages=[first,second]
     data=await s.pair('invoice_reconcile','Chép 2 bảng với tên hàng nguyên văn và thuế suất, đối chiếu số dòng. Trả {"vat":phần_trăm,"subtotal":tiền_hàng_trước_thuế_trên_hóa_đơn,"invoice":{"tên":[lượng_hóa_đơn,đơn_giá,thành_tiền]},"received":{"tên":lượng_nhận_đạt}}.',pages,valid)
     answer=reconcile(data)
@@ -133,10 +133,10 @@ async def profiles(s,opening):
     def valid(x):
         desk_mail.profiles(x)
         ids=[f[0] for f in x['tickets'].values()]
-        require(set(x['order'])==set(ids) and len(x['order'])==len(ids) and all(type(i)==int and 1<=i<=len(rows) for i in x['order'].values())
-                and len(set(x['order'].values()))==len(ids),'Sai vị trí phiếu')
-        x['messages']=sorted(x['messages'])
-        return x
+        order={k:x['order'][k] for k in ids if k in x['order']}
+        require(set(order)==set(ids) and len(order)==len(ids) and all(type(i)==int and 1<=i<=len(rows) for i in order.values())
+                and len(set(order.values()))==len(ids),'Sai vị trí phiếu')
+        return dict(count=x['count'],messages=sorted(x['messages']),tickets=x['tickets'],order=order)
     facts=await s.pair('profile_scope',desk_mail.SCHEMA['profiles']+' Thêm trường "order":{"mã phiếu":số_thứ_tự_dòng_từ_1_trong_danh_sách_đầu}. Hộp thư đã gửi phải trống.',evidence,valid)
     report,letters,closing,_=desk_mail.profiles(facts)
     require(baseline+24*(len(letters)-1)<663 and len(letters)*2+2*len(closing)+2+s.index<=s.e.max_steps,'Không đủ chỗ hoặc lượt xác nhận')
@@ -189,7 +189,7 @@ async def supplier(s,opening):
     def valid(x):
         require(x['count']==len(rows)-1,'Thiếu thư báo giá')
         desk_mail.quotes(x)
-        return x
+        return {k:x[k] for k in ('rule','mail','to','date','days','demand','count','quotes')}
     data=await s.pair('supplier_quotes',desk_mail.SCHEMA['supplier']+' Xem đủ mọi báo giá. Thư đã gửi phải trống.',evidence,valid)
     report,letters,_,costs=desk_mail.quotes(data)
     s.book.plan(letters)
@@ -228,11 +228,15 @@ def account(cust,row,today,days):
     late=False
     for inv,record in row['invoices'].items():
         gross,due,applied=record
-        require(re.fullmatch(r'HD-\d+',inv) and number(gross)>=number(applied),'Phân bổ hóa đơn')
+        gross,applied=number(gross),number(applied)
+        require(re.fullmatch(r'HD-\d+',inv) and gross>=applied,'Phân bổ hóa đơn')
+        row['invoices'][inv]=[gross,due,applied]
         total+=gross-applied
         if gross>applied and (today-datetime.strptime(due,'%Y-%m-%d').date()).days>days:late=True
-    require(number(row['debt'])==total,'Tổng hóa đơn trừ tiền phân bổ lệch số dư')
-    return [total,number(row['limit']),late]
+    row['debt']=number(row['debt'])
+    row['limit']=number(row['limit'])
+    require(row['debt']==total,'Tổng hóa đơn trừ tiền phân bổ lệch số dư')
+    return [total,row['limit'],late]
 
 def decide_credit(scope,accounts,today):
     credit_scope(scope,today)

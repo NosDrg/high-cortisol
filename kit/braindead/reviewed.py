@@ -109,7 +109,7 @@ class Session:
         for i in range(4):
             if i:self.stats['requested']+=1
             try:
-                raw=await self.ask(label,('Đọc lại từ đầu, kiểm tra ngoại lệ. ' if i else '')+schema+hint,evidence)
+                raw=await self.ask(label,('Đọc lại từ đầu, kiểm tra ngoại lệ. ' if i else '')+schema+(' Chỉ trả JSON trích xuất theo đúng schema được yêu cầu ở bước này, KHÔNG trả JSON báo cáo cuối của đề.' if i else '')+hint,evidence)
                 try:
                     data=normalize(raw)
                 except (ValueError,KeyError,TypeError,IndexError) as exc:
