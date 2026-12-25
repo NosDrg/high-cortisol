@@ -1,6 +1,6 @@
 """Reviewed desktop paths. Read only pixels and use ordinary application controls."""
 from datetime import datetime
-import base64,io,re
+import base64,io,re,unicodedata
 from . import safety,desk_mail
 from .reviewed import require,encode
 
@@ -61,6 +61,17 @@ def _is_blank(img):
     except Exception:
         return False
 
+def _ocr_button(rows):
+    if not rows:return None
+    for row in rows:
+        try:
+            x,y,text=row
+            plain=''.join(c for c in unicodedata.normalize('NFKD',str(text).replace('đ','d').replace('Đ','D')) if not unicodedata.combining(c)).lower()
+            if 'luu dap an' in plain and type(x)==int and type(y)==int and 0<x<1280 and 0<y<800:
+                return [x,y]
+        except (ValueError,TypeError):pass
+    return None
+
 async def viewer(s,opening):
     first=safety.pictures(opening)[-1]
     for _ in range(3):
@@ -77,26 +88,39 @@ async def viewer(s,opening):
     require(pt[1]<100 or pt[1]>700,'Chưa nhận diện thanh công cụ')
     second=(await see(s,pt))[-1]
     require(second!=first,'Chưa sang trang hai')
+    ocr_save=_ocr_button(getattr(s.env,'screen_rows',None))
     def valid(x):
         reconcile(x)
         return {k:x[k] for k in ('vat','subtotal','invoice','received')}
     pages=[first,second]
     data=await s.pair('invoice_reconcile','Chép 2 bảng với tên hàng nguyên văn và thuế suất, đối chiếu số dòng. Trả {"vat":phần_trăm,"subtotal":tiền_hàng_trước_thuế_trên_hóa_đơn,"invoice":{"tên":[lượng_hóa_đơn,đơn_giá,thành_tiền]},"received":{"tên":lượng_nhận_đạt}}.',pages,valid)
     answer=reconcile(data)
-    form=await s.ask('viewer_form','Xác định tâm ô Tên mặt hàng nhận thiếu và nút Lưu đáp án. Kiểm tra đủ 3 trường theo đúng thứ tự đề. Trả {"first":[x,y],"save":[x,y]} trên màn hình 1280x800.',[second])
-    field,button=position(form['first']),position(form['save'])
-    require(abs(field[1]-button[1])>35,'Vị trí nút Lưu')
-    steps=[field]
-    for i,value in enumerate(answer):
-        if i:steps.append(['key','Tab'])
-        steps.extend([['key','ctrl+a'],['type',value]])
-    draft=(await see(s,*steps))[-1]
-    plan=dict(values=answer,save=button)
-    await s.verify('viewer_draft',plan,pages+[draft],'Tính lại tiền từ số nhận đạt. Kiểm tra 3 ô đã nhập trên ảnh cuối và tọa độ nút Lưu đáp án. Giá trị trả về đều là chuỗi, tiền không dấu chấm.')
+    form_prompt='Xác định tâm ô Tên mặt hàng nhận thiếu và nút Lưu đáp án. Kiểm tra đủ 3 trường theo đúng thứ tự đề. Trả {"first":[x,y],"save":[x,y]} trên màn hình 1280x800.'
+    form_hint=''
+    for attempt in range(2):
+        form=await s.ask('viewer_form',form_prompt+form_hint,[second])
+        field=position(form['first'])
+        button=ocr_save if (attempt==0 and ocr_save) else position(form['save'])
+        require(abs(field[1]-button[1])>35,'Vị trí nút Lưu')
+        steps=[field]
+        for i,value in enumerate(answer):
+            if i:steps.append(['key','Tab'])
+            steps.extend([['key','ctrl+a'],['key','BackSpace'],['type',value]])
+        draft=(await see(s,*steps))[-1]
+        if attempt==0 and not ocr_save:
+            found=_ocr_button(getattr(s.env,'screen_rows',None))
+            if found and abs(field[1]-found[1])>35:button=found
+        plan=dict(values=answer,save=button)
+        try:
+            await s.verify('viewer_draft',plan,pages+[draft],'Tính lại tiền từ số nhận đạt. Kiểm tra 3 ô đã nhập trên ảnh cuối và tọa độ nút Lưu đáp án. Giá trị trả về đều là chuỗi, tiền không dấu chấm.')
+            break
+        except ValueError as exc:
+            if attempt:raise
+            form_hint=f' Lần kiểm tra bản nháp trước báo lỗi: {str(exc)[:180]}. Hãy kiểm tra lại tọa độ first và save.'
     s.book.plan({'form':answer})
     s.reserve(['form'])
     stored=await see(s,button,['view'],['wait'],['view'])
-    await s.verify('viewer_saved',dict(values=answer,saved=True),stored,'Đọc lại cả 3 giá trị dạng chuỗi như đã nhập. Phải thấy thông báo đã lưu đáp án thành công.')
+    await s.verify('viewer_saved',dict(values=answer,saved=True),stored,'Chỉ kiểm tra ảnh sau khi lưu: xác nhận đã hiện thông báo "Đã lưu đáp án" và 3 ô hiển thị khớp đúng 3 giá trị chuỗi đã nhập. KHÔNG tính lại hay kiểm tra lại đơn giá từ trí nhớ vì trang hóa đơn không hiển thị ở màn hình này.')
     s.observed(['form'])
     s.env.ui_verified=True
 
@@ -131,13 +155,18 @@ async def profiles(s,opening):
         require(plain_rows(s.wf.views[-1])==mails,'Hộp thư thay đổi')
         evidence.append(detail)
     def valid(x):
+        req=('count','messages','tickets','order')
+        require(isinstance(x,dict) and all(k in x for k in req),
+                'Thiếu trường bắt buộc: '+', '.join(k for k in req if not isinstance(x,dict) or k not in x)+
+                '. Phải trả đúng mẫu {"count":...,"messages":[...],"tickets":{...},"order":{"YC-...":1}}')
         desk_mail.profiles(x)
         ids=[f[0] for f in x['tickets'].values()]
+        require(isinstance(x['order'],dict),'Trường order phải là object {"mã phiếu": số_dòng}')
         order={k:x['order'][k] for k in ids if k in x['order']}
         require(set(order)==set(ids) and len(order)==len(ids) and all(type(i)==int and 1<=i<=len(rows) for i in order.values())
                 and len(set(order.values()))==len(ids),'Sai vị trí phiếu')
         return dict(count=x['count'],messages=sorted(x['messages']),tickets=x['tickets'],order=order)
-    facts=await s.pair('profile_scope',desk_mail.SCHEMA['profiles']+' Thêm trường "order":{"mã phiếu":số_thứ_tự_dòng_từ_1_trong_danh_sách_đầu}. Hộp thư đã gửi phải trống.',evidence,valid)
+    facts=await s.pair('profile_scope',desk_mail.SCHEMA['profiles']+' Hộp thư đã gửi phải trống. Phải trả đúng mẫu JSON gốc ở cuối: {"count":<số_nguyên>,"messages":[["KH-...","M-...","email","YYYY-MM-DD HH:MM"]],"tickets":{"KH-...":["YC-...","MST hồ sơ","M-...","MST giấy",bool,"địa chỉ"]},"order":{"YC-...":<số_thứ_tự_dòng_từ_1>}}. KHÔNG trả JSON báo cáo cuối dạng {"KH-...":...} hay {"YC-...":{"ket_qua":...}}.',evidence,valid)
     report,letters,closing,_=desk_mail.profiles(facts)
     require(baseline+24*(len(letters)-1)<663 and len(letters)*2+2*len(closing)+2+s.index<=s.e.max_steps,'Không đủ chỗ hoặc lượt xác nhận')
     s.book.plan({**letters,**closing})
@@ -187,14 +216,19 @@ async def supplier(s,opening):
     outbox=await see(s,[1050,178],['view'],[324,110],['view'])
     evidence.append(outbox[0])
     def valid(x):
+        req=('rule','mail','to','date','days','demand','count','quotes')
+        require(isinstance(x,dict) and all(k in x for k in req),'Thiếu trường bắt buộc: '+', '.join(k for k in req if not isinstance(x,dict) or k not in x))
         require(x['count']==len(rows)-1,'Thiếu thư báo giá')
         desk_mail.quotes(x)
-        return {k:x[k] for k in ('rule','mail','to','date','days','demand','count','quotes')}
+        return {k:x[k] for k in req}
     data=await s.pair('supplier_quotes',desk_mail.SCHEMA['supplier']+' Xem đủ mọi báo giá. Thư đã gửi phải trống.',evidence,valid)
-    report,letters,_,costs=desk_mail.quotes(data)
+    rows_calc={}
+    report,letters,_,costs=desk_mail.quotes(data,breakdown=rows_calc)
     s.book.plan(letters)
     key,row=next(iter(letters.items()))
-    await s.verify('supplier_calc',dict(report=report,goods=costs,reply=key),evidence,'Kiểm tra từng nhà cung cấp, goods là mảng tổng tiền hàng sau giảm cộng phí của từng kho theo thứ tự trong thư. Kiểm tra chưa trả lời.')
+    calc_detail=encode({k:dict(cac_kho=v,tong=sum(costs[k])) for k,v in rows_calc.items()})
+    await s.verify('supplier_calc',dict(report=report,goods=costs,reply=key),evidence,
+                   'Kiểm tra từng nhà cung cấp theo bảng tính độc lập TỪNG KHO (KHÔNG gộp số kiện giữa các kho để xét chiết khấu): '+calc_detail+'. goods là mảng tổng tiền hàng sau giảm cộng phí của từng kho theo thứ tự trong thư. Kiểm tra chưa trả lời.')
     await see(s,[1154,180])
     v=s.wf.views[-1]
     require(green(v,865,598) or green(v,817,598),'Chưa thấy nút Gửi')
@@ -223,6 +257,8 @@ def credit_scope(d,today):
     return d
 
 def account(cust,row,today,days):
+    req=('customer','grade','limit','debt','invoices')
+    require(isinstance(row,dict) and all(k in row for k in req),'Thiếu trường bắt buộc: '+', '.join(k for k in req if not isinstance(row,dict) or k not in row))
     require(cust==row['customer'] and row['grade'] and isinstance(row['invoices'],dict),'Khách hàng')
     total=0
     late=False
@@ -268,7 +304,7 @@ async def credit(s,opening):
             def valid(x):
                 account(cust,x,today,scope['days'])
                 return x
-            accounts[cust]=await s.pair('credit_account','Đọc khách '+cust+' và kiểm kê đủ toàn bộ hóa đơn, ghép khoản thu đã ghi nhận theo mã hóa đơn. Trả {"customer":"KH-...","grade":"hạng","limit":hạn_mức,"debt":dư_nợ_đầu_ngày,"invoices":{"HD-...":[tiền_gốc,"YYYY-MM-DD hạn thanh toán",tổng_tiền_đã_phân_bổ]}}. Kể cả hóa đơn đã trả đủ. Nếu thiếu trang không suy đoán.',[detail,*pages],valid)
+            accounts[cust]=await s.pair('credit_account','Bước này CHỈ trích xuất dữ liệu công nợ của DUY NHẤT khách hàng '+cust+' đang hiển thị trên ảnh. Đặt ready=true ngay khi đọc đủ các hóa đơn của khách này, KHÔNG chờ các khách khác và KHÔNG trả JSON da_duyet/tu_choi. Kiểm kê đủ toàn bộ hóa đơn, ghép khoản thu đã ghi nhận theo mã hóa đơn. Trả {"customer":"KH-...","grade":"hạng","limit":hạn_mức,"debt":dư_nợ_đầu_ngày,"invoices":{"HD-...":[tiền_gốc,"YYYY-MM-DD hạn thanh toán",tổng_tiền_đã_phân_bổ]}}. Kể cả hóa đơn đã trả đủ. Nếu thiếu trang không suy đoán.',[detail,*pages],valid)
         await see(s,[520,112],[1116,179])
     require(s.index+2*len(scope['orders'])+2<=s.e.max_steps,'Không đủ lượt kiểm tra sau duyệt')
     plan=decide_credit(scope,accounts,today)

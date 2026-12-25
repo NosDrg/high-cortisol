@@ -32,6 +32,7 @@ class Session:
         self.wrote=False
         self.pending_write=False
         self._last_timeout=False
+        self._last_draft=None
         self.index=0
 
     async def script(self,program,seconds=40,packages=False):
@@ -64,6 +65,7 @@ class Session:
         msgs=[dict(role='system',content=system),dict(role='user',content=contents)]
         models={m.split('/')[-1]:m for m in self.e.models}
         self._last_timeout=False
+        self._last_draft=None
         for attempt in range(2):
             require(self.index<self.e.max_steps and self.time_left()>12,'Hết thời gian xác minh')
             self.index+=1
@@ -90,6 +92,8 @@ class Session:
                     conflict=review and args.get('verdict')=='conflict'
                     if args.get('evidence','').strip() and (args.get('verdict')=='match' if review else args.get('ready') is True):
                         data=strict_json(args['decision_json'])
+                    elif not review and args.get('ready') is False and args.get('decision_json'):
+                        self._last_draft=strict_json(args['decision_json'])
             except (ValueError,TypeError,KeyError,AttributeError,RecursionError):pass
             step['observation']={'results':[{'source_call_id':c['tool_call_id'],
                 'content':label+(' · đã đọc, chờ kiểm tra giá trị' if data is not None else ' · chưa đủ bằng chứng')} for c in calls]}
@@ -109,7 +113,12 @@ class Session:
         for i in range(4):
             if i:self.stats['requested']+=1
             try:
-                raw=await self.ask(label,('Đọc lại từ đầu, kiểm tra ngoại lệ. ' if i else '')+schema+(' Chỉ trả JSON trích xuất theo đúng schema được yêu cầu ở bước này, KHÔNG trả JSON báo cáo cuối của đề.' if i else '')+hint,evidence)
+                try:
+                    raw=await self.ask(label,('Đọc lại từ đầu, kiểm tra ngoại lệ. ' if i else '')+schema+(' Chỉ trả JSON trích xuất theo đúng schema được yêu cầu ở bước này, KHÔNG trả JSON báo cáo cuối của đề.' if i else '')+hint,evidence)
+                except ValueError:
+                    if self._last_draft is None:raise
+                    raw=self._last_draft
+                    self.watch(label+' · ready=false draft')
                 try:
                     data=normalize(raw)
                 except (ValueError,KeyError,TypeError,IndexError) as exc:
@@ -117,7 +126,7 @@ class Session:
                     if i:self.stats['uncertain']+=1
                     if err==last_err:break
                     last_err=err
-                    hint=f' Lần trước bị từ chối vì: {err}. Sửa đúng lỗi này và trả lại JSON hợp lệ.'
+                    hint=f' Lần trước bị từ chối vì: {err}. Chỉ trả JSON trích xuất theo đúng schema bước này, KHÔNG trả JSON báo cáo cuối.'
                     continue
                 last_err=None
                 hint=''
