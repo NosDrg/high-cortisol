@@ -433,7 +433,7 @@ class Gate:
             return "Chưa thể ghi. "+book.issue()
         if book.expected is not None:return "Đã đối chiếu báo cáo. Chỉ sửa tệp theo kết quả đã kiểm."
         if self.web_needs_read and not self.web_read:return 'Chưa thể ghi. Mở lại ứng dụng để xác minh lần ghi trước.'
-        if left<2 or remaining<15:return "Chưa đủ thời gian xác minh. Không ghi báo cáo chưa kiểm."
+        if left<1 or remaining<8:return "Chưa đủ thời gian xác minh. Không ghi báo cáo chưa kiểm."
         if not isinstance(raw,str) or not raw or len(raw)>11000 or raw!=self.clean(raw):return "Báo cáo không hợp lệ."
         try:
             obj=strict_json(raw)
@@ -620,7 +620,7 @@ class Gate:
             proof=self.d.proof
             if not proof.ready(not self.env.artifacts):
                 return "Chưa thể dừng. Chưa thấy thao tác lưu sau lần nhập cuối cùng và ảnh phản hồi. Hãy kiểm tra giao diện."
-            if left<2 or remaining<13:return "Chưa đủ thời gian xác nhận trạng thái đã lưu."
+            if left<1 or remaining<8:return "Chưa đủ thời gian xác nhận trạng thái đã lưu."
             if pre_save and self.d.guided and getattr(self.d.workflow,'kind',None) in ('cash','payments','supplier','profiles'):
                 fresh=await self.d.workflow.execute([['view']])
             else:
@@ -701,7 +701,8 @@ class Gate:
         if fn=="finish" and self.open_issue:
             return "Chưa thể dừng. Có mâu thuẫn cần đối chiếu lại với nguồn trước khi xác nhận."
         if risk(fn,args,self.d):
-            if left<2 or remaining<20:return "Thiếu thời gian kiểm tra nên chưa thực hiện giao dịch."
+            min_left=2 if fn in ('review_mail','settle_requests') else 1
+            if left<min_left or remaining<8:return "Thiếu thời gian kiểm tra nên chưa thực hiện giao dịch."
             if self.web_needs_read:
                 if not self.web_read:
                     return "Chưa xác minh lần ghi trước. Hãy đọc lại ứng dụng bằng lệnh riêng trước khi tiếp tục."

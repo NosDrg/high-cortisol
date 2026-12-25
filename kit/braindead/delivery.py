@@ -48,6 +48,7 @@ class Delivery:
         self.last_click = None
         self.blocked_click = False
         self.missing = []
+        self._finish_probe_retried = False
         self.table = None if general_only else table_output.schema(env.task)
         if self.table:
             env.tools.append(self.table)
@@ -456,6 +457,14 @@ class Delivery:
             self.last_click = point
         elif name == "gui":
             self.last_click = None
+        if name == "finish" and self.env.artifacts and not self._finish_probe_retried and (self.needs_probe or self.checked == "missing_or_invalid"):
+            status = await self.probe() if self.needs_probe else self.checked
+            if status != "valid_structure":
+                self._finish_probe_retried = True
+                detail = self.folder_hint or (
+                    "Thiếu/sai: " + ", ".join(self.missing) if self.missing
+                    else "Kiểm tra lại tệp và khóa JSON trong /app/output trước khi gọi finish.")
+                return f"Chưa thể kết thúc: đầu ra chưa đạt kiểm tra cấu trúc ({status}). {detail}"
         self.blocked_click = False
         result = await self.env.call(name, args)
         if name == "gui":
