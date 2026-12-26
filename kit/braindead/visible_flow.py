@@ -290,16 +290,30 @@ def decide_credit(scope,accounts,today):
         plan[code]=dict(customer=cust,previous=previous,amount=amount,reason=reason)
     return plan
 
+def _filter_active(s,v):
+    if green(v,974,180):return True
+    for row in getattr(s.env,'screen_rows',None) or ():
+        try:
+            bx,by,text=row
+            plain=''.join(c for c in unicodedata.normalize('NFKD',str(text).replace('đ','d').replace('Đ','D')) if not unicodedata.combining(c)).lower()
+            if 'cho duyet' in plain and type(bx)==int and type(by)==int:
+                for dx in range(-45,46,5):
+                    for dy in range(-12,13,4):
+                        x,y=bx+dx,by+dy
+                        if 0<=x<1280 and 0<=y<800 and green(v,x,y):return True
+        except (ValueError,TypeError):pass
+    return any(green(v,x,y) for y in (172,180,188) for x in range(920,1160,8))
+
 async def credit(s,opening):
     today=datetime.strptime(re.search(r'Hôm nay là ngày (\d\d/\d\d/\d{4})',s.env.task)[1],'%d/%m/%Y').date()
     pdf=await see(s,[243,220],['wait'],['view'],['scroll',700,480,4],['view'],['key','ctrl+1'],[1110,178])
-    require(green(s.wf.views[-1],974,180),'Chưa lọc đơn chờ duyệt')
+    require(_filter_active(s,s.wf.views[-1]),'Chưa lọc đơn chờ duyệt')
     scope=await s.pair('credit_scope','Đọc quy chế và danh sách đã lọc. Trả {"days":ngưỡng_quá_hạn_nghiêm_ngặt,"count":tổng_đơn_đang_chờ,"orders":[["DH-...","KH-...","YYYY-MM-DD HH:MM",tiền_đã_gồm_vận_chuyển]]}. Theo đúng thứ tự dòng, phải thấy tất cả. Chỉ khi ưu tiên NO_QUA_HAN rồi VUOT_HAN_MUC, quá hạn đúng ngưỡng và chạm hạn mức vẫn được, cộng dồn đơn duyệt theo giờ.',pdf,lambda x:credit_scope(x,today))
     accounts={}
     details={}
     for i,(oid,cust,stamp,amount) in enumerate(scope['orders']):
         v=s.wf.views[-1]
-        require(green(v,974,180),'Mất bộ lọc')
+        require(_filter_active(s,v),'Mất bộ lọc')
         row_y=344+38*i
         if row_y>=760:
             await see(s,['scroll',500,480,4])
@@ -320,7 +334,7 @@ async def credit(s,opening):
                    'Kiểm tra giá trị từng đơn, khách hàng và thứ tự theo scope và accounts đã xác minh. previous là dư nợ cộng các đơn đã duyệt trước trong lượt này. reason null nếu duyệt.')
     s.book.plan(plan)
     for oid,item in plan.items():
-        require(green(s.wf.views[-1],974,180),'Không có danh sách chờ')
+        require(_filter_active(s,s.wf.views[-1]),'Không có danh sách chờ')
         reason=item['reason']
         detail=(await see(s,[106,344]))[-1]
         require(green(s.wf.views[-1],1056,200),'Đơn không chờ duyệt')

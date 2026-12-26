@@ -6,7 +6,7 @@ from . import desk_mail
 
 _KEYS={"Tab","Enter","Home","End","Up","Down","Left","Right","Escape","BackSpace","Delete",
        "ctrl+a","ctrl+s","ctrl+Tab","ctrl+1","ctrl+2","ctrl+3","ctrl+4","ctrl+5",
-       "ctrl+6","ctrl+7","ctrl+8","ctrl+9","alt+Left","Page_Down","Page_Up","shift+Tab"}
+       "ctrl+6","ctrl+7","ctrl+8","ctrl+9","alt+Left","Page_Down","Page_Up","shift+Tab","shift+End","shift+Home"}
 
 def row_read(steps,remote):
     """Recognise only a top-to-bottom series of row selections and screenshots."""
@@ -79,7 +79,7 @@ def x11(item):
         n=item.get('dy',0)
         desktop(['xdotool','click','--repeat',str(abs(n) or 1),'--delay','65','1' if not n else ('5' if n>0 else '4')])
     elif op=='key':
-        key='+'.join(item['keys'])
+        key='+'.join('Shift' if k=='shift' else k for k in item['keys'])
         desktop(['xdotool','key','--clearmodifiers','Return' if key=='Enter' else key])
     elif op=='type':desktop(['xdotool','type','--clearmodifiers','--delay','15','--',item['text']])
 '''
@@ -362,7 +362,7 @@ class Workflow:
                 steps=[[x,y]]
                 for i,v in enumerate(vals):
                     if i:steps.append(["key","Tab"])
-                    steps.extend([["key","ctrl+a"],["key","BackSpace"],["type",v]])
+                    steps.extend([["key","Home"],["key","shift+End"],["key","BackSpace"],["type",v]])
                 self.entries+=1
             else:
                 steps=json.loads(args['steps_json'])
