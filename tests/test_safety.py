@@ -287,6 +287,35 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
                            ("commit",[["submit","Gửi"],["submit","Gửi"]]),
                            ("commit",[["goto","other-site"],["submit","Gửi"]])]:
             self.assertRaises(ValueError,browser_steps,dict(mode=mode,steps_json=json.dumps(steps)))
+        # Safe read-only search/filter controls are allowed in read mode.
+        self.assertEqual(browser_steps(dict(mode="read",steps_json=json.dumps([["select","status","Chờ duyệt"],["inspect"]]))),
+                         [["select","status","Chờ duyệt"],["inspect"]])
+        self.assertEqual(browser_steps(dict(mode="read",steps_json=json.dumps([["fill","q","KH-01"],["inspect"]]))),
+                         [["fill","q","KH-01"],["inspect"]])
+
+    def test_work_queue_clearing_key_sequences(self):
+        from braindead.queue_ui import validate
+        steps=[["click",100,200],["key","Ctrl+a"],["key","Backspace"],["key","Home"],["key","Shift+End"],["key","Delete",5],["view"]]
+        out=validate(steps,remote=False)
+        self.assertEqual(sum(1 for a in out if a["type"]=="key"),9)
+        self.assertRaises(ValueError,validate,[["click",100,200],["key","F5"],["view"]],remote=False)
+
+    def test_select_disambiguation_and_static_script_compiles(self):
+        from braindead.web_session import disambiguate_select, _PAGE_ACTIONS, _STATIC_ACTIONS
+        compile(_PAGE_ACTIONS, "page_actions", "exec")
+        compile(_STATIC_ACTIONS, "static_actions", "exec")
+        selects=[
+            {"name":"status","options":[{"label":"Tất cả","value":""},{"label":"Đã duyệt","value":"APPROVED"}]},
+            {"name":"status","options":[{"label":"Tất cả","value":""},{"label":"Chờ duyệt","value":"PENDING"}]},
+            {"name":"warehouse","options":[{"label":"KHO-HK","value":"KHO-HK"},{"label":"KHO-LB","value":"KHO-LB"}]},
+        ]
+        picked=disambiguate_select(selects,"status","Chờ duyệt")
+        self.assertEqual(picked,selects[1])
+        picked_wh=disambiguate_select(selects,"Kho","KHO-HK")
+        self.assertEqual(picked_wh,selects[2])
+        with self.assertRaises(ValueError) as ctx:
+            disambiguate_select(selects,"status","Tất cả")
+        self.assertIn("Select hiển thị" if "Select" in str(ctx.exception) else "select hiển thị", str(ctx.exception))
 
     async def test_require_catalog_before_submission(self):
         from braindead.packet import check_catalog,parse_catalog

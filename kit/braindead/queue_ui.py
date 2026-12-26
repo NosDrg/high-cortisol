@@ -7,6 +7,8 @@ from . import desk_mail
 _KEYS={"Tab","Enter","Home","End","Up","Down","Left","Right","Escape","BackSpace","Delete",
        "ctrl+a","ctrl+s","ctrl+Tab","ctrl+1","ctrl+2","ctrl+3","ctrl+4","ctrl+5",
        "ctrl+6","ctrl+7","ctrl+8","ctrl+9","alt+Left","Page_Down","Page_Up","shift+Tab","shift+End","shift+Home"}
+_KEY_MAP={k.lower():k for k in _KEYS}
+_KEY_MAP.update({"return":"Enter","del":"Delete","bs":"BackSpace"})
 
 def row_read(steps,remote):
     """Recognise only a top-to-bottom series of row selections and screenshots."""
@@ -20,7 +22,7 @@ def row_read(steps,remote):
     return all(b['y']>a['y'] and abs(b['x']-a['x'])<12 for a,b in zip(points,points[1:]))
 
 def validate(steps,remote):
-    if not isinstance(steps,list) or not 1<=len(steps)<=24:raise ValueError()
+    if not isinstance(steps,list) or not 1<=len(steps)<=40:raise ValueError()
     payload=[]
     for step in steps:
         if not isinstance(step,list) or not step:raise ValueError()
@@ -37,8 +39,14 @@ def validate(steps,remote):
             item=dict(type="scroll",x=x,y=y,dy=n)
         elif step in (['key','space'],['key','Space']) and not remote:
             item=dict(type="key",keys=['space'])
-        elif len(step)==2 and step[0]=="key" and isinstance(step[1],str) and step[1] in _KEYS:
-            item=dict(type="key",keys=step[1].split("+"))
+        elif len(step) in (2,3) and step[0]=="key" and isinstance(step[1],str) and step[1].lower() in _KEY_MAP:
+            canon=_KEY_MAP[step[1].lower()]
+            repeat=step[2] if len(step)==3 else 1
+            if type(repeat)!=int or not 1<=repeat<=30:raise ValueError()
+            for _ in range(repeat):
+                payload.append(dict(type="key",keys=canon.split("+")))
+            if len(payload)>60:raise ValueError()
+            continue
         elif len(step)==2 and step[0]=="type" and isinstance(step[1],str) and 0<len(step[1])<=1050:
             if re.search(r"[\x00-\x09\x0b-\x1f]|(?i:https?://|javascript:|file:|data:)",step[1]):raise ValueError()
             item=dict(type="type",text=step[1])

@@ -457,14 +457,27 @@ class Delivery:
             self.last_click = point
         elif name == "gui":
             self.last_click = None
-        if name == "finish" and self.env.artifacts and not self._finish_probe_retried and (self.needs_probe or self.checked == "missing_or_invalid"):
-            status = await self.probe() if self.needs_probe else self.checked
-            if status != "valid_structure":
-                self._finish_probe_retried = True
-                detail = self.folder_hint or (
-                    "Thiếu/sai: " + ", ".join(self.missing) if self.missing
-                    else "Kiểm tra lại tệp và khóa JSON trong /app/output trước khi gọi finish.")
-                return f"Chưa thể kết thúc: đầu ra chưa đạt kiểm tra cấu trúc ({status}). {detail}"
+        if name == "finish" and self.env.artifacts and not self._finish_probe_retried:
+            if self.needs_probe or self.checked == "missing_or_invalid":
+                status = await self.probe() if self.needs_probe else self.checked
+                if status != "valid_structure":
+                    self._finish_probe_retried = True
+                    detail = self.folder_hint or (
+                        "Thiếu/sai: " + ", ".join(self.missing) if self.missing
+                        else "Kiểm tra lại tệp và khóa JSON trong /app/output trước khi gọi finish.")
+                    return f"Chưa thể kết thúc: đầu ra chưa đạt kiểm tra cấu trúc ({status}). {detail}"
+            if self.checked == "valid_structure" and self.json_path and not self.guided and not self.specialized:
+                try:
+                    raw_j = await self.env._exec(actions.program(
+                        f"import pathlib;p=pathlib.Path({self.json_path!r});print(p.read_text('utf-8') if p.is_file() else '')",
+                        isolated=True), seconds=8)
+                    doc = json.loads(raw_j) if raw_j.strip().startswith("{") else None
+                    if isinstance(doc, dict) and doc and all(isinstance(v, (list, dict)) and not v for v in doc.values()):
+                        self._finish_probe_retried = True
+                        return ("Chưa thể kết thúc: tệp JSON có tất cả danh sách/từ điển đều rỗng (empty_collections). "
+                                "Kiểm tra lại dữ liệu đã xử lý trước khi gọi finish.")
+                except Exception:
+                    pass
         self.blocked_click = False
         result = await self.env.call(name, args)
         if name == "gui":

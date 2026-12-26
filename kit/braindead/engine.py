@@ -224,8 +224,20 @@ class Engine:
                         cur["max_tokens"] = min(cur.get("max_tokens", 2048), 2048)
                         cur["reasoning_effort"] = "low"
                         msgs = cur.get("messages")
-                        if isinstance(msgs, list) and len(msgs) > 6:
-                            cur["messages"] = msgs[:2] + msgs[-4:]
+                        if isinstance(msgs, list):
+                            if len(msgs) > 6:
+                                msgs = msgs[:2] + msgs[-4:]
+                            trimmed = []
+                            for idx_m, msg in enumerate(msgs):
+                                content = msg.get("content")
+                                if idx_m < len(msgs) - 1 and isinstance(content, list):
+                                    content = [p for p in content if p.get("type") != "image_url"]
+                                    if not content:
+                                        content = "[ảnh cũ đã rút gọn]"
+                                elif idx_m < len(msgs) - 1 and isinstance(content, str) and len(content) > 2000:
+                                    content = content[:2000] + "\n...[đã rút gọn]"
+                                trimmed.append(dict(msg, content=content))
+                            cur["messages"] = trimmed
                         continue
                     raise
                 if getattr(exc, "status_code", None) != 429 or attempt >= 4:
@@ -285,6 +297,8 @@ class Engine:
         bad,stale,previous,compact_limit=0,0,None,32000
         retry_visual=False
         zero_write_recoveries=0
+        repeat_skips,reject_streak,last_reject=0,0,None
+        blocked_commit_browser=0
         for index in range(self.max_steps):
             no_writes=(not self.delivery.ledger.sent
                        and self.delivery.ledger.stats.get("dispatched",0)==0
@@ -456,6 +470,18 @@ class Engine:
                     "dữ liệu vừa thấy và lưu ngay mọi tệp theo yêu cầu của đề, kể cả nội dung thư mục. "
                     "Không được làm lại thao tác đã ghi, không tạo dữ liệu thay thế. Nếu còn thiếu bằng chứng quan trọng, "
                     "chỉ kiểm tra phần đó bằng cách khác rồi lưu những gì xác minh được.")})
+            if blocked_commit_browser>=2 and any(t["function"]["name"]=="review_mail" for t in tools):
+                tools=[t for t in tools if t["function"]["name"]!="browser_step"]
+                messages.append({"role":"user","content":
+                    "browser_step đã bị tạm khóa vì chưa lập kế hoạch qua review_mail. Hãy gọi review_mail ngay."})
+            if repeat_skips>=2 or reject_streak>=2:
+                messages.append({"role":"user","content":
+                    "Đã lặp thao tác bị từ chối hoặc bỏ qua liên tiếp. Dừng lặp lại lệnh cũ; "
+                    "kiểm tra lại kết quả hiện có một lần rồi gọi finish ngay nếu đầu ra đã đủ."})
+                repeat_skips=reject_streak=0
+            elif self.max_steps-index<=2 and self.delivery.checked=="valid_structure" and not self.gate.pending:
+                messages.append({"role":"user","content":
+                    "Sắp hết lượt và tệp đầu ra đã hợp lệ cấu trúc. Hãy kiểm tra nhanh một lần rồi gọi finish ngay."})
             tools=sorted(tools,key=lambda t:t["function"]["name"])
             params=dict(model=model,messages=messages,tools=tools,stream=False,
                         tool_choice="required",parallel_tool_calls=False,max_tokens=4608,
@@ -489,9 +515,15 @@ class Engine:
                 if self._is_timeout(exc):
                     self.trace["extra"]["model_timeout"]=True
                     if reviewing:self.trace["extra"]["review_timeout"]=True
-                    compact_limit=18000
+                    compact_limit=min(compact_limit,12000)
                     if len(self.history)>2:
                         self.history=self.history[-2:]
+                    for h_turn in self.history[:-1]:
+                        for msg in h_turn:
+                            if isinstance(msg.get("content"),list):
+                                msg["content"]=[p for p in msg["content"] if p.get("type")!="image_url"] or "[ảnh cũ đã rút gọn]"
+                            elif isinstance(msg.get("content"),str) and len(msg["content"])>1500:
+                                msg["content"]=msg["content"][:1500]+"\n...[đã rút gọn]"
                     if bad<3 and remaining>14:
                         retry_visual=True
                         bad+=1
@@ -506,6 +538,10 @@ class Engine:
                     await asyncio.sleep(2**bad)
                     continue
                 raise
+            if r is None or not getattr(r,"choices",None):
+                self.trace["extra"]["model_timeout"]=True
+                await self.save("time_budget")
+                return
             step=await self.add(r,model)
             if step["metrics"]["prompt_tokens"]>=48000 and compact_limit>18000:
                 compact_limit=18000
@@ -556,6 +592,16 @@ class Engine:
                         self.trace["agent"]["tool_definitions"]=[*self.env.tools,REVIEW,DERIVE]
                 compact_result=trace_text(result)
                 bad=int(args is None or bool(re.search(r"^Exit [1-9]|Traceback|^Lỗi công cụ|^Chưa thể|^Sai công cụ|^Ngoài phạm vi|^Desktop HTTP|^Đã bỏ qua|^Công cụ hết giờ",compact_result)))
+                if compact_result.startswith("Không tạo riêng đầu đơn"):
+                    blocked_commit_browser+=1
+                elif fn=="review_mail":
+                    blocked_commit_browser=0
+                repeat_skips=repeat_skips+1 if compact_result.startswith("Đã bỏ qua hành động lặp") else 0
+                if bad and compact_result[:80]==last_reject:
+                    reject_streak+=1
+                else:
+                    last_reject=compact_result[:80] if bad else None
+                    reject_streak=1 if bad else 0
                 turn.append({"role":"tool","tool_call_id":c.id,"content":result})
                 observations.append({"source_call_id":c.id,"content":compact_result})
             if reviewing and self.gate.recompute_failures:

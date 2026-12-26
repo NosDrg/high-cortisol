@@ -48,6 +48,14 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.create.await_args_list[1].kwargs["model"],MODELS[1])
         self.assertFalse(self.create.await_args.kwargs["stream"])
 
+    async def test_none_response_stops_cleanly_without_attribute_error(self):
+        self.create.side_effect=[None]
+        engine=self.engine()
+        await engine.run()
+        record=json.loads((self.folder/"trajectory.json").read_text(encoding="utf8"))
+        self.assertEqual(record["extra"]["status"],"time_budget")
+        self.assertTrue(record["extra"].get("model_timeout"))
+
     async def test_guardrails(self):
         c=Container(self.env,"test")
         for tool, args in [("shell",{"command":"cat /tests/x"}),("view_image",{"path":"/etc/name.png"}),

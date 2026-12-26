@@ -972,9 +972,12 @@ def browser_steps(args):
         action=op[0]
         if len(op)!={"menu":2,"click":2,"fill":3,"select":3,"submit":2,"inspect":1}.get(action):
             raise ValueError("Sai động tác")
-        if action in ("fill","select") and (args["mode"]!="commit" or not re.fullmatch(r"[\w.\[\]-]{1,90}",op[1])
-                or re.search("password|passwd|csrf|session|token|secret|api.?key",op[1],re.I)):
-            raise ValueError("Trường không hợp lệ")
+        if action in ("fill","select"):
+            if not re.fullmatch(r"[\w.\[\]-]{1,90}",op[1]) or re.search("password|passwd|csrf|session|token|secret|api.?key",op[1],re.I):
+                raise ValueError("Trường không hợp lệ")
+            read_filter=bool(re.search(r"(?i)(?:^|_)(?:q|search|query|filter|status|trang_thai|kho|warehouse|dept|phong|phong_ban|category|loai|type|page|sort|keyword|tu_khoa|loc|tim)(?:$|_)",op[1]))
+            if args["mode"]!="commit" and not read_filter:
+                raise ValueError("Trường không hợp lệ")
         if action=="submit" and (args["mode"]!="commit" or i!=len(steps)-1):
             raise ValueError("Chỉ gửi một lần cuối cùng")
         if action=="click" and len(op)==2 and re.fullmatch(
@@ -982,6 +985,23 @@ def browser_steps(args):
             raise ValueError("Dùng submit khi đã kiểm tra")
     if args["mode"]=="commit" and steps[-1][0]!="submit":raise ValueError("Thiếu submit cuối cùng")
     return steps
+
+def disambiguate_select(selects, name, value):
+    """Resolve a visible <select> by exact/case-insensitive name and matching <option> text/value."""
+    want_n = (name or "").strip().casefold()
+    want_v = (value or "").strip().casefold()
+    by_name = [s for s in selects if (s.get("name") or "").strip().casefold() == want_n]
+    pool = by_name or list(selects)
+    if len(pool) == 1:
+        return pool[0]
+    by_opt = [s for s in pool if any(
+        (o.get("label", "").strip().casefold() == want_v or o.get("value", "").strip().casefold() == want_v)
+        for o in s.get("options", ())
+    )]
+    if len(by_opt) == 1:
+        return by_opt[0]
+    summary = [(s.get("name") or s.get("label") or "", [o.get("label", "") for o in s.get("options", ())][:8]) for s in selects[:6]]
+    raise ValueError(f"Không xác định được ô chọn {name!r}={value!r}. Các select hiển thị: {summary}")
 
 _PAGE_ACTIONS=r'''
 import re,sys,json
@@ -1014,16 +1034,37 @@ with browser(read_only=not commit) as p:
             if action=="menu":
                 loc=p.locator("nav a:visible").filter(has_text=re.compile(re.escape(value)+r"\s*$",re.I))
                 unique(loc).click()
-            elif action in ("fill","select"):
-                loc=unique(p.locator(",".join(tag+'[name="'+value+'"]:visible' for tag in ("input","textarea","select"))))
+            elif action=="select":
+                sels=p.locator('select[name="'+value+'"]:visible')
+                if sels.count()!=1:
+                    all_sels=p.locator("select:visible")
+                    n_all=all_sels.count()
+                    info=all_sels.evaluate_all("els=>els.map(e=>({name:e.name||'',label:e.getAttribute('aria-label')||'',options:Array.from(e.options).map(o=>({label:o.text.trim(),value:o.value}))}))")
+                    want_n=value.strip().casefold()
+                    want_v=op[2].strip().casefold()
+                    idxs=[i for i,s in enumerate(info) if s['name'].strip().casefold()==want_n] or list(range(n_all))
+                    if len(idxs)>1 or sels.count()==0:
+                        by_opt=[i for i in idxs if any(o['label'].casefold()==want_v or o['value'].strip().casefold()==want_v for o in info[i]['options'])]
+                        if len(by_opt)==1:idxs=by_opt
+                    if len(idxs)!=1:
+                        summary=[(s['name'] or s['label'],[o['label'] for o in s['options']][:8]) for s in info[:6]]
+                        raise ValueError(f"Không xác định được select {value!r}={op[2]!r}. Select hiển thị: {summary}")
+                    loc=all_sels.nth(idxs[0])
+                else:
+                    loc=sels
+                parent=loc.locator("xpath=ancestor::form[1]")
+                if parent.count()==1:scoped=parent
+                try:loc.select_option(label=op[2])
+                except Exception:loc.select_option(value=op[2])
+                continue
+            elif action=="fill":
+                loc=unique(p.locator(",".join(tag+'[name="'+value+'"]:visible' for tag in ("input","textarea"))))
                 if loc.get_attribute("type") in ("password","hidden","file"):raise ValueError("Trường không phù hợp")
                 parent=loc.locator("xpath=ancestor::form[1]")
                 if parent.count()==1:scoped=parent
-                if action=="select":loc.select_option(label=op[2])
-                else:
-                    loc.fill(op[2])
-                    if loc.input_value().replace("\r\n","\n")!=op[2].replace("\r\n","\n"):
-                        raise ValueError("Cần kiểm tra lại giá trị")
+                loc.fill(op[2])
+                if loc.input_value().replace("\r\n","\n")!=op[2].replace("\r\n","\n"):
+                    raise ValueError("Cần kiểm tra lại giá trị")
                 continue
             elif action=="submit":
                 root=scoped if scoped is not None else p
@@ -1032,7 +1073,10 @@ with browser(read_only=not commit) as p:
             else:
                 loc=p.get_by_text(value,exact=True)
                 if loc.count()!=1:loc=p.get_by_role("button",name=value,exact=True)
-                unique(loc).click()
+                if loc.count()!=1:
+                    nav=p.locator("a:visible,button:visible").evaluate_all("els=>els.map(e=>e.innerText.trim()).filter(t=>/trang|sau|tiếp|next|^\\d+$/i.test(t)).slice(0,8)")
+                    raise ValueError("Không thấy liên kết duy nhất"+(f". Phân trang: {nav}" if nav else ""))
+                loc.click()
             p.wait_for_timeout(720 if action!="submit" else 1200)
     except Exception as exc:
         print("Đã dừng. Kiểm tra lại điều khiển và trạng thái.",type(exc).__name__)
@@ -1090,10 +1134,25 @@ for op in steps:
                 seen.add(p.url)
                 targets={url for text,url in p.links if text.casefold()==label}
                 if targets:break
-        if len(targets)!=1:raise ValueError('Không thấy liên kết duy nhất, kiểm tra menu và mã.')
+        if len(targets)!=1:
+            nav=[t for t,_ in p.links if re.search(r'(?i)trang|sau|tiếp|next|^\d+$',t.strip())][:8]
+            get_f=[k for f in p.forms if f['method']=='GET' for k,t in f['fields'] if t not in ('hidden','submit','button')][:8]
+            raise ValueError('Không thấy liên kết duy nhất, kiểm tra menu và mã.'+
+                             (f' Phân trang: {nav}.' if nav else '')+(f' Ô lọc GET: {get_f}.' if get_f else ''))
         p=w.read(next(iter(targets)))
     elif op[0] in ('fill','select'):
-        if not commit or op[1] in fields:raise ValueError('Ambiguous field')
+        if not commit:
+            want_n=op[1].strip().casefold()
+            matches=[(i,k) for i,f in enumerate(p.forms) if f['method']=='GET'
+                     for k,t in f['fields'] if t not in ('hidden','submit','button') and k.strip().casefold()==want_n]
+            if len(matches)!=1:
+                avail=[(i,[k for k,t in f['fields'] if t not in ('hidden','submit','button')]) for i,f in enumerate(p.forms) if f['method']=='GET']
+                raise ValueError(f'Không xác định được bộ lọc GET {op[1]!r}. Bộ lọc khả dụng: {avail}')
+            idx,fname=matches[0]
+            p=w.submit(p,idx,{fname:op[2]})
+            fields={}
+            continue
+        if op[1] in fields:raise ValueError('Ambiguous field')
         fields[op[1]]=op[2]
     elif op[0]=='submit':
         if not commit:raise ValueError('Read only')

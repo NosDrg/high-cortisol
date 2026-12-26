@@ -529,7 +529,8 @@ class Gate:
                 return 'Cần JSON đầy đủ khớp với quyết định.'
         if (book and fn=='browser_step' and args.get('mode')=='commit' and
                 getattr(book.owner,'kind',None)=='orders' and not book.expected):
-            return 'Không tạo riêng đầu đơn. Cần kế hoạch được duyệt và xác minh từng dòng hàng bằng review_mail.'
+            return ('Không tạo riêng đầu đơn bằng browser_step(mode="commit"). '
+                    'DỪNG gọi browser_step(mode="commit") — hãy gọi công cụ review_mail với danh sách đầy đủ đơn và dòng hàng đã đọc để lập kế hoạch và xác minh trước.')
         if book and book.protected and fn in ('python','shell'):
             return "Không thực thi mã tự do trên bài giao dịch. Dùng browser_step, document hoặc giao diện rồi write_json."
         if book and book.protected and not self.d.gui and book.expected is None:
@@ -595,14 +596,25 @@ class Gate:
                     if self.d.browser_available else "Phiên đã có sẵn. Lệnh chưa chạy. Dùng bdweb để đọc trang.")
         if fn=="browser_step":
             from .web_session import browser_steps
-            try:browser_steps(args)
+            try:
+                browser_steps(args)
+                self._bad_browser_streak=0
             except (ValueError,KeyError,TypeError,RecursionError):
-                if args.get("mode")!="commit":return 'Sai thao tác trang. Chế độ read chỉ dùng menu, click, inspect. fill/select chỉ thuộc commit kèm submit ở cuối. Lệnh chưa gửi.'
+                self._bad_browser_streak=getattr(self,'_bad_browser_streak',0)+1
+                extra=(' Gợi ý khôi phục: dùng mode="read" với ["menu",...], ["click",...], ["inspect"] hoặc '
+                       '["select"/"fill", "<tên_bộ_lọc>", "..."] (q/search/filter/status/kho/dept); '
+                       'hoặc mode="commit" kết thúc bằng đúng 1 ["submit", "<tên nút>"].') if self._bad_browser_streak>=2 else ''
+                if args.get("mode")!="commit":
+                    return ('Sai thao tác trang. Chế độ read chỉ dùng menu, click, inspect hoặc fill/select trên ô tìm kiếm/bộ lọc. '
+                            'fill/select ghi dữ liệu chỉ thuộc commit kèm submit ở cuối. Lệnh chưa gửi.'+extra)
                 # A preview occasionally arrives with mode=commit. Only
                 # downgrade it to a read when every step is read-compatible.
                 args={**args,"mode":"read"}
-                try:browser_steps(args)
-                except (ValueError,KeyError,TypeError,RecursionError):return "Sai thao tác trang. commit phải có đúng một submit cuối. Dùng đúng tên điều khiển từ inspect. Lệnh chưa gửi."
+                try:
+                    browser_steps(args)
+                    self._bad_browser_streak=0
+                except (ValueError,KeyError,TypeError,RecursionError):
+                    return ("Sai thao tác trang. commit phải có đúng một submit cuối. Dùng đúng tên điều khiển từ inspect. Lệnh chưa gửi."+extra)
         if self.d.packet and getattr(self.d.packet,'needs_repair',False) and (fn=="finish" or risk(fn,args,self.d)):
             return "Cần sửa hồ sơ trước. Không gửi hoặc kết thúc khi bản nháp còn mâu thuẫn."
         if self.d.packet and self.d.packet.catalog and (fn=="finish" or risk(fn,args,self.d)):
