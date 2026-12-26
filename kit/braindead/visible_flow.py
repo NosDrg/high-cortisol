@@ -250,7 +250,7 @@ async def supplier(s,opening):
 
 def credit_scope(d,today):
     rows=d['orders']
-    require(0<len(rows)==number(d['count'])<=6 and 0<number(d['days'])<=365,'Thiếu đơn hoặc quy định')
+    require(0<len(rows)==number(d['count'])<=20 and 0<number(d['days'])<=365,'Thiếu đơn hoặc quy định')
     times=[]
     for order,cust,when,amount in rows:
         require(re.fullmatch(r'DH-\d+',order) and re.fullmatch(r'KH-\d+',cust) and number(amount)>0,'Mã hoặc tiền')
@@ -300,7 +300,11 @@ async def credit(s,opening):
     for i,(oid,cust,stamp,amount) in enumerate(scope['orders']):
         v=s.wf.views[-1]
         require(green(v,974,180),'Mất bộ lọc')
-        detail=(await see(s,[105,344+38*i]))[-1]
+        row_y=344+38*i
+        if row_y>=760:
+            await see(s,['scroll',500,480,4])
+            row_y=min(row_y,740)
+        detail=(await see(s,[105,row_y]))[-1]
         details[oid]=detail
         require(green(s.wf.views[-1],1056,200),'Không phải đơn chờ')
         if cust not in accounts:

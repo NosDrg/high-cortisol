@@ -4,7 +4,7 @@ import json,re,hashlib
 from . import special,actions,desk
 from . import desk_mail
 
-_KEYS={"Tab","Enter","Home","End","Up","Down","Left","Right","Escape","BackSpace",
+_KEYS={"Tab","Enter","Home","End","Up","Down","Left","Right","Escape","BackSpace","Delete",
        "ctrl+a","ctrl+s","ctrl+Tab","ctrl+1","ctrl+2","ctrl+3","ctrl+4","ctrl+5",
        "ctrl+6","ctrl+7","ctrl+8","ctrl+9","alt+Left","Page_Down","Page_Up","shift+Tab"}
 
@@ -362,7 +362,7 @@ class Workflow:
                 steps=[[x,y]]
                 for i,v in enumerate(vals):
                     if i:steps.append(["key","Tab"])
-                    steps.extend([["key","ctrl+a"],["type",v]])
+                    steps.extend([["key","ctrl+a"],["key","BackSpace"],["type",v]])
                 self.entries+=1
             else:
                 steps=json.loads(args['steps_json'])
