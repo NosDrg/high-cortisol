@@ -470,7 +470,7 @@ class Engine:
                     "dữ liệu vừa thấy và lưu ngay mọi tệp theo yêu cầu của đề, kể cả nội dung thư mục. "
                     "Không được làm lại thao tác đã ghi, không tạo dữ liệu thay thế. Nếu còn thiếu bằng chứng quan trọng, "
                     "chỉ kiểm tra phần đó bằng cách khác rồi lưu những gì xác minh được.")})
-            if blocked_commit_browser>=2 and any(t["function"]["name"]=="review_mail" for t in tools):
+            if blocked_commit_browser>=1 and any(t["function"]["name"]=="review_mail" for t in tools):
                 tools=[t for t in tools if t["function"]["name"]!="browser_step"]
                 messages.append({"role":"user","content":
                     "browser_step đã bị tạm khóa vì chưa lập kế hoạch qua review_mail. Hãy gọi review_mail ngay."})

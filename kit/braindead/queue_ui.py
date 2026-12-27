@@ -5,7 +5,7 @@ from . import special,actions,desk
 from . import desk_mail
 
 _KEYS={"Tab","Enter","Home","End","Up","Down","Left","Right","Escape","BackSpace","Delete",
-       "ctrl+a","ctrl+s","ctrl+Tab","ctrl+1","ctrl+2","ctrl+3","ctrl+4","ctrl+5",
+       "ctrl+a","ctrl+k","ctrl+s","ctrl+Tab","ctrl+1","ctrl+2","ctrl+3","ctrl+4","ctrl+5",
        "ctrl+6","ctrl+7","ctrl+8","ctrl+9","alt+Left","Page_Down","Page_Up","shift+Tab","shift+End","shift+Home"}
 _KEY_MAP={k.lower():k for k in _KEYS}
 _KEY_MAP.update({"return":"Enter","del":"Delete","bs":"BackSpace"})
@@ -370,7 +370,7 @@ class Workflow:
                 steps=[[x,y]]
                 for i,v in enumerate(vals):
                     if i:steps.append(["key","Tab"])
-                    steps.extend([["key","Home"],["key","shift+End"],["key","BackSpace"],["type",v]])
+                    steps.extend([["key","Home"],["key","shift+End"],["key","BackSpace"],["key","ctrl+a"],["key","ctrl+k"],["type",v]])
                 self.entries+=1
             else:
                 steps=json.loads(args['steps_json'])

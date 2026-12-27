@@ -33,6 +33,7 @@ class Session:
         self.pending_write=False
         self._last_timeout=False
         self._last_draft=None
+        self._last_evidence=''
         self.index=0
 
     async def script(self,program,seconds=40,packages=False):
@@ -66,6 +67,7 @@ class Session:
         models={m.split('/')[-1]:m for m in self.e.models}
         self._last_timeout=False
         self._last_draft=None
+        self._last_evidence=''
         for attempt in range(2):
             require(self.index<self.e.max_steps and self.time_left()>12,'Hết thời gian xác minh')
             self.index+=1
@@ -104,6 +106,7 @@ class Session:
             self.watch(label)
             await self.e.save()
             if conflict:
+                self._last_evidence=str(args.get('evidence',''))[:260]
                 self.stats['conflict']+=1
                 raise ValueError('Kiểm duyệt phát hiện mâu thuẫn ở '+label)
             if data is not None:return data

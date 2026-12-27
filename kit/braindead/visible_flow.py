@@ -14,9 +14,11 @@ def select(d):
     if not w.remote or not w.views:return
     view=w.views[-1]
     if w.kind=='profiles' and w.mail_session and plain_rows(view):return profiles
-    if view.pixel(1100,100)!=bytes((20,83,45)):return
+    header_green=(view.pixel(1100,100)==bytes((20,83,45))
+                  or any(green(view,x,y) for y in (95,100,105) for x in range(1000,1200,20)))
+    if not header_green:return
     if w.kind=='supplier' and w.mail_session and view.pixel(500,288)==bytes((229,231,235)):return supplier
-    if w.kind=='credit' and set(d.env.report_keys)=={'da_duyet','tu_choi'} and 'quy chế bán chịu' in d.env.task:return credit
+    if w.kind=='credit' and set(d.env.report_keys)=={'da_duyet','tu_choi'} and 'quy chế bán chịu' in d.env.task.casefold():return credit
 
 def number(n):
     if isinstance(n,str):
@@ -85,7 +87,7 @@ async def viewer(s,opening):
         bad=layout.get('next') if isinstance(layout,dict) else layout
         layout=await s.ask('viewer_next',prompt+f' Lần trước tọa độ {bad} không hợp lệ; phải là pixel thật trong khoảng 0 < x < 1280 và 0 < y < 800.',[first])
         pt=position(layout['next'])
-    require(pt[1]<100 or pt[1]>700,'Chưa nhận diện thanh công cụ')
+    require(pt[1]<100 or pt[1]>550,'Chưa nhận diện thanh công cụ')
     second=(await see(s,pt))[-1]
     require(second!=first,'Chưa sang trang hai')
     ocr_save=_ocr_button(getattr(s.env,'screen_rows',None))
@@ -109,7 +111,7 @@ async def viewer(s,opening):
         steps=[field]
         for i,value in enumerate(answer):
             if i:steps.append(['key','Tab'])
-            steps.extend([['key','ctrl+a'],['key','BackSpace'],['type',value]])
+            steps.extend([['key','Home'],['key','shift+End'],['key','BackSpace'],['key','ctrl+a'],['key','ctrl+k'],['type',value]])
         draft=(await see(s,*steps))[-1]
         if attempt==0 and not ocr_save:
             found=_ocr_button(getattr(s.env,'screen_rows',None))
@@ -120,7 +122,8 @@ async def viewer(s,opening):
             break
         except ValueError as exc:
             if attempt:raise
-            form_hint=f' Lần kiểm tra bản nháp trước báo lỗi: {str(exc)[:180]}. Hãy kiểm tra lại tọa độ first và save.'
+            ev=getattr(s,'_last_evidence','')
+            form_hint=f' Lần kiểm tra bản nháp trước báo lỗi: {str(exc)[:180]}. '+(f'Chi tiết kiểm duyệt: {ev}. ' if ev else '')+'Hãy kiểm tra lại tọa độ first và save.'
     s.book.plan({'form':answer})
     s.reserve(['form'])
     stored=await see(s,button,['view'],['wait'],['view'])
@@ -347,7 +350,7 @@ async def credit(s,opening):
         require(green(s.wf.views[-1],868,button[1]+9),'Thiếu nút xác nhận')
         target=dict(order=oid,customer=item['customer'],amount=item['amount'],reason=reason,button=button)
         await s.verify('credit_commit',target,[details[oid],detail,*confirm],
-              'So hai ảnh chi tiết phải cùng mã đơn, khách, tiền và còn chờ. Kiểm tra hộp thoại và nút xác nhận, lý do đúng chữ, null khi duyệt.')
+              'Bước này kiểm tra TRƯỚC KHI BẤM nút xác nhận (đơn vẫn đang ở trạng thái Chờ duyệt công nợ là ĐÚNG, chưa yêu cầu đã chuyển trạng thái). So hai ảnh chi tiết phải cùng mã đơn, khách, tiền và còn chờ. Kiểm tra hộp thoại và nút xác nhận nằm quanh tọa độ button (sai số vài pixel trên cùng nút vẫn hợp lệ), lý do đúng chữ, null khi duyệt.')
         s.reserve([oid])
         result=await see(s,button,['view'],['wait'],['view'])
         await s.verify('credit_readback',dict(order=oid,approved=not reason,reason=reason),result,

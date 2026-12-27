@@ -973,10 +973,13 @@ def browser_steps(args):
         if len(op)!={"menu":2,"click":2,"fill":3,"select":3,"submit":2,"inspect":1}.get(action):
             raise ValueError("Sai động tác")
         if action in ("fill","select"):
-            if not re.fullmatch(r"[\w.\[\]-]{1,90}",op[1]) or re.search("password|passwd|csrf|session|token|secret|api.?key",op[1],re.I):
+            if re.search("password|passwd|csrf|session|token|secret|api.?key",op[1],re.I):
                 raise ValueError("Trường không hợp lệ")
-            read_filter=bool(re.search(r"(?i)(?:^|_)(?:q|search|query|filter|status|trang_thai|kho|warehouse|dept|phong|phong_ban|category|loai|type|page|sort|keyword|tu_khoa|loc|tim)(?:$|_)",op[1]))
-            if args["mode"]!="commit" and not read_filter:
+            read_filter=bool(re.search(r"(?i)(?:^|[\s_])(?:q|search|query|filter|status|trang_thai|trạng thái|kho|warehouse|dept|phong|phòng|phong_ban|category|loai|loại|type|page|sort|keyword|tu_khoa|từ khóa|loc|lọc|tim|tìm|tìm kiếm|mã hàng|ma_hang|mã|từ ngày|đến ngày|tu_ngay|den_ngay|date|from|to)(?:$|[\s_])",op[1].strip()))
+            if args["mode"]!="commit":
+                if not read_filter or not re.fullmatch(r"[\w.\[\]\s-]{1,90}",op[1],re.U):
+                    raise ValueError("Trường không hợp lệ")
+            elif not re.fullmatch(r"[\w.\[\]-]{1,90}",op[1]):
                 raise ValueError("Trường không hợp lệ")
         if action=="submit" and (args["mode"]!="commit" or i!=len(steps)-1):
             raise ValueError("Chỉ gửi một lần cuối cùng")
@@ -1058,7 +1061,14 @@ with browser(read_only=not commit) as p:
                 except Exception:loc.select_option(value=op[2])
                 continue
             elif action=="fill":
-                loc=unique(p.locator(",".join(tag+'[name="'+value+'"]:visible' for tag in ("input","textarea"))))
+                loc=p.locator(",".join(tag+'[name="'+value+'"]:visible' for tag in ("input","textarea")))
+                if loc.count()!=1:
+                    alt=p.get_by_placeholder(value,exact=False).locator("visible=true")
+                    if alt.count()==1:loc=alt
+                    else:
+                        alt2=p.get_by_label(value,exact=False).locator("visible=true")
+                        if alt2.count()==1:loc=alt2
+                loc=unique(loc)
                 if loc.get_attribute("type") in ("password","hidden","file"):raise ValueError("Trường không phù hợp")
                 parent=loc.locator("xpath=ancestor::form[1]")
                 if parent.count()==1:scoped=parent
@@ -1135,6 +1145,8 @@ for op in steps:
                 targets={url for text,url in p.links if text.casefold()==label}
                 if targets:break
         if len(targets)!=1:
+            if not commit and op[0]=='click' and re.fullmatch(r'(?i)lọc|tìm|tìm kiếm|xem|filter|search',op[1].strip()):
+                continue
             nav=[t for t,_ in p.links if re.search(r'(?i)trang|sau|tiếp|next|^\d+$',t.strip())][:8]
             get_f=[k for f in p.forms if f['method']=='GET' for k,t in f['fields'] if t not in ('hidden','submit','button')][:8]
             raise ValueError('Không thấy liên kết duy nhất, kiểm tra menu và mã.'+

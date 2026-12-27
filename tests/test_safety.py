@@ -292,12 +292,14 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
                          [["select","status","Chờ duyệt"],["inspect"]])
         self.assertEqual(browser_steps(dict(mode="read",steps_json=json.dumps([["fill","q","KH-01"],["inspect"]]))),
                          [["fill","q","KH-01"],["inspect"]])
+        self.assertEqual(browser_steps(dict(mode="read",steps_json=json.dumps([["fill","Mã hàng","DAU-DEN"],["fill","Tìm kiếm","Kế toán"],["inspect"]]))),
+                         [["fill","Mã hàng","DAU-DEN"],["fill","Tìm kiếm","Kế toán"],["inspect"]])
 
     def test_work_queue_clearing_key_sequences(self):
         from braindead.queue_ui import validate
-        steps=[["click",100,200],["key","Ctrl+a"],["key","Backspace"],["key","Home"],["key","Shift+End"],["key","Delete",5],["view"]]
+        steps=[["click",100,200],["key","Ctrl+a"],["key","ctrl+k"],["key","Backspace"],["key","Home"],["key","Shift+End"],["key","Delete",5],["view"]]
         out=validate(steps,remote=False)
-        self.assertEqual(sum(1 for a in out if a["type"]=="key"),9)
+        self.assertEqual(sum(1 for a in out if a["type"]=="key"),10)
         self.assertRaises(ValueError,validate,[["click",100,200],["key","F5"],["view"]],remote=False)
 
     def test_select_disambiguation_and_static_script_compiles(self):
