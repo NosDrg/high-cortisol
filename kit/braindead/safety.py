@@ -655,13 +655,14 @@ class Gate:
                             'fill/select ghi dữ liệu chỉ thuộc commit kèm submit ở cuối. Lệnh chưa gửi.'+extra)
                 # A preview occasionally arrives with mode=commit. Only
                 # downgrade it to a read when every step is read-compatible.
-                args={**args,"mode":"read"}
+                downgrade={k:v for k,v in args.items() if k!="readback_json"}|{"mode":"read"}
                 try:
-                    browser_steps(args)
+                    browser_steps(downgrade)
+                    args=downgrade
                     self._bad_browser_streak=0
                 except (ValueError,KeyError,TypeError,RecursionError) as exc2:
                     why2=f' ({str(exc2)[:100]})' if type(exc2)==ValueError and str(exc2) else ''
-                    return ("Sai thao tác trang"+why2+". commit phải có đúng một submit cuối. Dùng đúng tên điều khiển từ inspect. Lệnh chưa gửi."+extra)
+                    return ("Sai thao tác trang"+(why or why2)+". commit phải có đúng một submit cuối. Dùng đúng tên điều khiển từ inspect. Lệnh chưa gửi."+extra)
         if self.d.packet and getattr(self.d.packet,'needs_repair',False) and (fn=="finish" or risk(fn,args,self.d)):
             return "Cần sửa hồ sơ trước. Không gửi hoặc kết thúc khi bản nháp còn mâu thuẫn."
         if self.d.packet and self.d.packet.catalog and (fn=="finish" or risk(fn,args,self.d)):

@@ -462,7 +462,11 @@ class Workflow:
         code=_WEB+_INVENTORY+"\nparams="+repr(arguments)+"\n"+_EXECUTE.replace("READ_MODE",mode).replace("ACTION",repr(operation))
         if not self.spa:
             code="params="+repr(arguments)+"\noperation="+repr(operation)+"\n"+_STATIC
-        raw=await self.env._exec(actions.program(code),seconds=98)
+        import time as _t
+        dl=getattr(self.d,'deadline',None)
+        rem=max(0,int(dl-_t.monotonic()-15)) if dl else 0
+        secs=max(98,min(180,rem)) if rem>=98 else (max(30,rem) if rem>0 else 98)
+        raw=await self.env._exec(actions.program(code),seconds=secs)
         from .report_shape import strict_json
         response=strict_json(raw)
         if not response.get("ok"):
@@ -762,7 +766,15 @@ def criteria(page,fields):
     chosen={k:value for names,value in fields for k in names if k in opts}
     return call(page,'GET',chosen) if chosen else page
 def stock(warehouse,keys,extended=False):
-    page=menu(w.read(),"tồn kho","hàng tồn")
+    home=w.read()
+    try:
+        page=menu(home,"tồn kho","hàng tồn")
+    except ValueError:
+        page=menu(home,"kho")
+        opts=available(page,'GET')
+        check(bool(re.search(r'(?i)tồn\s*kho|hàng\s*tồn|số\s*lượng\s*tồn|mã\s*(?:hàng|vật\s*tư|vt)',page.text))
+              and (bool(page.rows) or bool(opts&{'kho','ma_kho','vt','ma_vt','ma_hang','sku'})),
+              "Trang Kho không phải bảng tồn kho")
     filters=[(('kho','ma_kho'),warehouse)]
     if len(keys)==1 and not extended:
         filters.append((('vt','ma_vt','ma_hang','sku'),next(iter(keys))))

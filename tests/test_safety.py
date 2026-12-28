@@ -1055,3 +1055,36 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("Cho duyet cong no@1080,178",msg)
         finally:
             visible_flow.see=orig_see
+
+    async def test_v224b_stock_kho_fallback_and_read_downgrade_strips_readback(self):
+        from braindead import stock
+        # 1. stock.py _STATIC stock() recognizes 'Kho' menu and rejects non-inventory 'Kho' page
+        static_src=stock._STATIC.split("\ntry:",1)[0]
+        def run_stock_menu(kho_text,kho_rows,kho_forms):
+            ns={}
+            home=N(links=[("Kho","/kho")],forms=[],rows=[],text="Trang chủ")
+            kho_page=N(links=[],forms=kho_forms,rows=kho_rows,text=kho_text)
+            fake_w=N(read=lambda url=None:kho_page if url=="/kho" else home,
+                     submit=lambda p,i,f:kho_page,
+                     collect=lambda p,limit=120,require_complete=False:p.rows)
+            with patch.dict("sys.modules",{"bdweb":fake_w}):
+                exec(compile(static_src,"stock_static","exec"),ns)
+            return ns["stock"]("KHO-1",{"SKU1"})
+        book,_=run_stock_menu("Bảng tồn kho vật tư",[(["KHO-1","SKU1","Tên","Cái","Nhóm","10"],[])],[{"method":"GET","fields":[("kho","text")]}])
+        self.assertEqual(book["SKU1"]["qty"],10)
+        with self.assertRaisesRegex(ValueError,"Trang Kho không phải bảng tồn kho"):
+            run_stock_menu("Thông tin giới thiệu công ty",[],[{"method":"GET","fields":[]}])
+
+        # 2. safety.py read-downgrade strips readback_json (no false 'Chỉ đọc lại sau commit') while valid commit keeps it
+        env,d,p,g=setup("Bán hàng http://shop.local:8080/erp /app/.session")
+        p.call=AsyncMock(return_value="READ_OK")
+        # Preview sent with mode=commit + readback_json downgrades cleanly to mode=read without readback_json
+        res=await g.dispatch(p,"browser_step",{"mode":"commit","steps_json":'[["menu","Hàng hóa"],["inspect"]]',"readback_json":'[["menu","Hàng hóa"]]'},10,200)
+        self.assertEqual(res,"READ_OK")
+        called_args=p.call.call_args[0][1]
+        self.assertEqual(called_args["mode"],"read")
+        self.assertNotIn("readback_json",called_args)
+        # Invalid commit with readback_json surfaces real commit error (not 'Chỉ đọc lại sau commit')
+        err=await g.dispatch(p,"browser_step",{"mode":"commit","steps_json":'[["menu","Hàng hóa"],["fill","gia","100"]]',"readback_json":'[["menu","Hàng hóa"]]'},10,200)
+        self.assertIn("Sai thao tác trang",err)
+        self.assertNotIn("Chỉ đọc lại sau commit",err)
