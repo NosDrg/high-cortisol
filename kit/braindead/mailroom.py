@@ -640,6 +640,7 @@ class Workflow:
         self.inline=None
         self.sales=None
         self.rejected_orders=set()
+        self.rejected_reasons={}
         self.order_repeats=0
         self.reconciliation={}
         self.copies={}
@@ -1016,8 +1017,12 @@ class Workflow:
                     reference=sales_plan(self.data,self.inline,self.today,'gửi thư trả lời' in self.env.task)
                     if sales.signature(proposed)!=sales.signature(reference):
                         raise ValueError('Phương án khác dòng hàng hoặc nhóm giá từ thư. Đối chiếu lại bản nháp.')
-                if sales.signature(proposed) in self.rejected_orders:
+                sig=sales.signature(proposed)
+                if sig in self.rejected_orders:
                     self.order_repeats+=1
+                    prior=(getattr(self,'rejected_reasons',None) or {}).get(sig,'').strip()[:280]
+                    if prior:
+                        return f'Phương án trùng lần bị bác. Lý do bác trước: {prior}. Sửa đúng trường mâu thuẫn từ chứng từ gốc, không lặp xác nhận.'
                     return 'Phương án trùng lần bị bác. Sửa trường mâu thuẫn từ chứng từ gốc, không lặp xác nhận.'
                 self.order_repeats=0
                 self.d.ledger.plan(sales.jobs(proposed))

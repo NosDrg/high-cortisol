@@ -414,7 +414,7 @@ class Workflow:
                     if has_1of1 and (only_nav or self._pdf_scroll_streak>=2):
                         result.insert(0,label('PDF chỉ có 1 trang; dừng cuộn/zoom và quay lại xử lý danh sách.'))
                     elif self._pdf_scroll_streak>=2:
-                        result.insert(0,label('Khung hình không đổi sau 2 lần cuộn/zoom (có thể chưa focus khung PDF hoặc đã tới cuối trang). Nhấp vào giữa khung PDF hoặc nhấn PageDown 1 lần; nếu vẫn không đổi thì dừng và quay lại xử lý danh sách.'))
+                        result.insert(0,label('Khung hình không đổi sau 2 lần cuộn/zoom (có thể chưa focus khung PDF, sai chiều cuộn hoặc đã tới cuối trang). Nhấp vào giữa khung PDF, thử đổi chiều cuộn (+6 xuống / -6 lên) hoặc nhấn Page_Down 1 lần; nếu vẫn không đổi thì dừng và quay lại xử lý danh sách.'))
                 else:
                     self._pdf_scroll_streak=0
             if (self.mail_session and self.mail_session.report and not self.mail_session.pending()

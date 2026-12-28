@@ -510,6 +510,8 @@ class Delivery:
             pass
         self.blocked_click = False
         result = await self.env.call(name, args)
+        if name == "document" and self.gui and isinstance(result, str) and "FileNotFoundError" in result:
+            result += ' Tệp không nằm trên đĩa cục bộ; trên ứng dụng GUI hãy chuyển sang tab PDF bằng ["key","ctrl+2"] + ["view"] (hoặc kiểm tra /app/files/ nếu đề có tệp cục bộ).'
         if name == "gui":
             self.env.ui_verified=False
             if isinstance(result,list):
@@ -541,11 +543,24 @@ class Delivery:
         if not out_xlsx or ".xlsx" not in self.env.task.casefold():
             return None
         preserve_sheets = bool(re.search(r'(?i)không\s+đổi\s+sheet|giữ\s+nguyên\s+sheet|không\s+thêm\s+sheet|cập\s+nhật|điền', self.env.task))
+        check_numeric = bool(re.search(r'(?i)dạng\s+số|ghi\s+số|không\s+phải\s+chữ|kiểu\s+số', self.env.task))
         try:
-            raw = await self.env._exec(program(f"out_path={out_xlsx[0]!r}\npreserve_sheets={preserve_sheets!r}\n" + _EXCEL_GUARD, isolated=True), seconds=12)
+            raw = await self.env._exec(
+                program(f"out_path={out_xlsx[0]!r}\npreserve_sheets={preserve_sheets!r}\ncheck_numeric={check_numeric!r}\n" + _EXCEL_GUARD, isolated=True),
+                seconds=12)
             info = json.loads(raw)
-        except Exception:
-            return None
+        except Exception as exc:
+            err_key = "guard_exc:" + type(exc).__name__
+            if err_key in self._excel_guard_seen:
+                return None
+            self._excel_guard_seen.add(err_key)
+            return f"Chưa thể kết thúc (kiểm tra Excel gặp lỗi đọc tệp): {type(exc).__name__}: {str(exc)[:180]}. Hãy kiểm tra lại tệp .xlsx rồi gọi finish."
+        if info.get("guard_error"):
+            err_key = "guard_err:" + str(info.get("hash") or info["guard_error"][:40])
+            if err_key in self._excel_guard_seen:
+                return None
+            self._excel_guard_seen.add(err_key)
+            return f"Chưa thể kết thúc (kiểm tra Excel gặp lỗi): {info['guard_error'][:200]}. Hãy kiểm tra lại tệp .xlsx rồi gọi finish."
         h = info.get("hash")
         if not h or h in self._excel_guard_seen:
             return None
@@ -556,6 +571,8 @@ class Delivery:
             issues.append("Thay đổi tiêu đề sheet tham chiếu: " + ", ".join(info["altered_headers"]))
         if info.get("formula_errors"):
             issues.append("Ô lỗi công thức: " + ", ".join(info["formula_errors"][:8]))
+        if info.get("numeric_as_text"):
+            issues.append("Ô số bị lưu dạng chữ (cần dạng số): " + ", ".join(info["numeric_as_text"][:8]))
         if issues:
             self._excel_guard_seen.add(h)
             return "Chưa thể kết thúc (kiểm tra Excel): " + "; ".join(issues) + ". Hãy sửa rồi gọi finish."
@@ -591,73 +608,164 @@ class Delivery:
 
 
 _EXCEL_GUARD = r"""
-import hashlib, json
+import hashlib, json, re, zipfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
-import openpyxl
+
+def _col_idx(ref):
+    m = re.match(r"([A-Z]+)", ref or "")
+    if not m:
+        return 0
+    n = 0
+    for ch in m.group(1):
+        n = n * 26 + (ord(ch) - 64)
+    return n
+
+def _read_xlsx(path):
+    with zipfile.ZipFile(path) as zf:
+        names = set(zf.namelist())
+        ss = []
+        if "xl/sharedStrings.xml" in names:
+            root = ET.fromstring(zf.read("xl/sharedStrings.xml"))
+            for si in root.iter():
+                if si.tag.endswith("}si") or si.tag == "si":
+                    ss.append("".join(t.text or "" for t in si.iter() if t.tag.endswith("}t") or t.tag == "t"))
+        rels = {}
+        if "xl/_rels/workbook.xml.rels" in names:
+            rroot = ET.fromstring(zf.read("xl/_rels/workbook.xml.rels"))
+            for rel in rroot:
+                rid, tgt = rel.attrib.get("Id", ""), rel.attrib.get("Target", "")
+                if rid and tgt:
+                    tgt = tgt.lstrip("/")
+                    rels[rid] = tgt if tgt.startswith("xl/") else "xl/" + tgt
+        wb = ET.fromstring(zf.read("xl/workbook.xml"))
+        sheets = []
+        for sh in wb.iter():
+            if sh.tag.endswith("}sheet") or sh.tag == "sheet":
+                sname = sh.attrib.get("name", "")
+                rid = next((v for k, v in sh.attrib.items() if k.endswith("}id") or k == "r:id"), "")
+                target = rels.get(rid)
+                if sname and target and target in names:
+                    sheets.append((sname, target))
+        out = {}
+        order = []
+        for sname, target in sheets:
+            order.append(sname)
+            sroot = ET.fromstring(zf.read(target))
+            rows = {}
+            max_r, max_c = 0, 0
+            for row in sroot.iter():
+                if not (row.tag.endswith("}row") or row.tag == "row"):
+                    continue
+                r_num = int(row.attrib.get("r", max_r + 1))
+                for c in row:
+                    if not (c.tag.endswith("}c") or c.tag == "c"):
+                        continue
+                    coord = c.attrib.get("r", "")
+                    c_num = _col_idx(coord)
+                    t = c.attrib.get("t", "")
+                    val = None
+                    if t == "inlineStr":
+                        val = "".join(x.text or "" for x in c.iter() if x.tag.endswith("}t") or x.tag == "t")
+                    else:
+                        v_el = next((x for x in c if x.tag.endswith("}v") or x.tag == "v"), None)
+                        raw_v = v_el.text if v_el is not None else None
+                        if t == "s" and raw_v is not None and raw_v.isdigit():
+                            idx = int(raw_v)
+                            val = ss[idx] if 0 <= idx < len(ss) else raw_v
+                        else:
+                            val = raw_v
+                    if val is not None and val != "":
+                        rows.setdefault(r_num, {})[c_num] = (coord, t, val)
+                        if r_num > max_r:
+                            max_r = r_num
+                        if c_num > max_c:
+                            max_c = c_num
+            out[sname] = (max_r, max_c, rows)
+        return order, out
 
 out_p = Path(out_path)
 if not out_p.is_file():
     print(json.dumps({}))
     raise SystemExit(0)
 h = hashlib.sha256(out_p.read_bytes()).hexdigest()[:16]
-in_files = sorted(p for p in Path("/app/files").glob("*.xlsx") if p.is_file())
-same_name = next((p for p in in_files if p.name == out_p.name), None)
-in_file = same_name or (in_files[0] if len(in_files) == 1 else None)
-check_sheets = bool(in_file and (same_name is not None or preserve_sheets))
-wb_out_v = openpyxl.load_workbook(out_p, data_only=True)
-wb_out_f = openpyxl.load_workbook(out_p, data_only=False)
-dropped = []
-altered = []
-err_tokens = ("#REF!", "#DIV/0!", "#VALUE!", "#NAME?", "#N/A", "#NUM!")
-formula_errors = []
-notes = []
-seen_notes = set()
-summary_parts = []
-if in_file:
-    wb_in = openpyxl.load_workbook(in_file, data_only=True)
-    if check_sheets:
-        dropped = [s for s in wb_in.sheetnames if s not in wb_out_v.sheetnames]
-    for s in wb_in.sheetnames:
-        ws_i = wb_in[s]
-        for row in ws_i.iter_rows(values_only=True):
-            for v in row:
-                if isinstance(v, str):
-                    t = " ".join(v.split())
-                    if 4 <= len(t) <= 140 and t not in seen_notes and any(k in t.lower() for k in ("không ", "hủy", "bác", "tạm", "chờ", "trừ", "ngoại lệ", "lưu ý", "ghi chú")):
-                        seen_notes.add(t)
-                        notes.append(t)
-                        if len(notes) >= 24:
-                            break
-            if len(notes) >= 24:
-                break
-        if check_sheets and s in wb_out_v.sheetnames:
-            ws_o = wb_out_v[s]
-            if ws_i.max_row == ws_o.max_row and ws_i.max_row >= 1:
-                h_i = [c.value for c in ws_i[1]]
-                h_o = [c.value for c in ws_o[1]]
-                if h_i != h_o:
-                    altered.append(s)
-for s in wb_out_v.sheetnames:
-    ws_v, ws_f = wb_out_v[s], wb_out_f[s]
-    summary_parts.append(f"{s}:{ws_v.max_row}x{ws_v.max_column}")
-    for r_idx, (rv, rf) in enumerate(zip(ws_v.iter_rows(values_only=True), ws_f.iter_rows(values_only=True)), 1):
-        for c_idx, (vv, vf) in enumerate(zip(rv, rf), 1):
-            for val in (vv, vf):
-                if isinstance(val, str) and any(tok in val for tok in err_tokens):
-                    formula_errors.append(f"{s}!R{r_idx}C{c_idx}:{val[:24]}")
+try:
+    in_files = sorted(p for p in Path("/app/files").glob("*.xlsx") if p.is_file())
+    same_name = next((p for p in in_files if p.name == out_p.name), None)
+    in_file = same_name or (in_files[0] if len(in_files) == 1 else None)
+    check_sheets = bool(in_file and (same_name is not None or preserve_sheets))
+    out_order, out_data = _read_xlsx(out_p)
+    dropped = []
+    altered = []
+    err_tokens = ("#REF!", "#DIV/0!", "#VALUE!", "#NAME?", "#N/A", "#NUM!")
+    formula_errors = []
+    numeric_as_text = []
+    notes = []
+    seen_notes = set()
+    summary_parts = []
+    in_data = {}
+    if in_file:
+        in_order, in_data = _read_xlsx(in_file)
+        if check_sheets:
+            dropped = [s for s in in_order if s not in out_data]
+        for s in in_order:
+            mr_i, mc_i, rows_i = in_data[s]
+            for r_num in sorted(rows_i):
+                for _, _, v in rows_i[r_num].values():
+                    if isinstance(v, str):
+                        t = " ".join(v.split())
+                        if 4 <= len(t) <= 140 and t not in seen_notes and any(k in t.lower() for k in ("không ", "hủy", "bác", "tạm", "chờ", "trừ", "ngoại lệ", "lưu ý", "ghi chú")):
+                            seen_notes.add(t)
+                            notes.append(t)
+                            if len(notes) >= 24:
+                                break
+                if len(notes) >= 24:
                     break
-            if len(formula_errors) >= 12:
-                break
-        if len(formula_errors) >= 12:
-            break
-print(json.dumps({
-    "hash": h,
-    "dropped_sheets": dropped,
-    "altered_headers": altered,
-    "formula_errors": formula_errors,
-    "notes": notes[:24],
-    "summary": ", ".join(summary_parts)[:1800],
-}, ensure_ascii=False))
+            if check_sheets and s in out_data:
+                mr_o, mc_o, rows_o = out_data[s]
+                if mr_i == mr_o and mr_i >= 1:
+                    h_i = [rows_i.get(1, {}).get(c, (None, None, None))[2] for c in range(1, max(mc_i, mc_o) + 1)]
+                    h_o = [rows_o.get(1, {}).get(c, (None, None, None))[2] for c in range(1, max(mc_i, mc_o) + 1)]
+                    if h_i != h_o:
+                        altered.append(s)
+    num_hdr_re = re.compile(r"(?i)số\s*hiệu|mã\s*số|số\s*lượng|số\s*tiền|đơn\s*giá|thành\s*tiền|tổng|điểm|doanh\s*thu")
+    num_val_re = re.compile(r"^-?\d+(?:\.\d+)?$")
+    for s in out_order:
+        mr_o, mc_o, rows_o = out_data[s]
+        summary_parts.append(f"{s}:{mr_o}x{mc_o}")
+        for r_num in sorted(rows_o):
+            for c_num, (coord, t, val) in rows_o[r_num].items():
+                if (t == "e" or (isinstance(val, str) and any(tok in val for tok in err_tokens))) and len(formula_errors) < 12:
+                    formula_errors.append(f"{s}!{coord or f'R{r_num}C{c_num}'}:{str(val)[:24]}")
+        if check_numeric and (s not in in_data or in_data[s] != out_data[s]) and len(numeric_as_text) < 8:
+            hdr_row = rows_o.get(1, {})
+            for c_num in range(1, mc_o + 1):
+                h_txt = str(hdr_row.get(c_num, ("", "", ""))[2] or "")
+                col_cells = [(r_num, rows_o[r_num][c_num]) for r_num in sorted(rows_o) if r_num >= 2 and c_num in rows_o[r_num]]
+                if not col_cells:
+                    continue
+                num_like = sum(1 for _, (_, _, v) in col_cells if isinstance(v, str) and num_val_re.match(v.strip()))
+                is_num_col = bool(num_hdr_re.search(h_txt)) or (len(col_cells) >= 3 and num_like / len(col_cells) >= 0.8)
+                if not is_num_col:
+                    continue
+                for r_num, (coord, t, val) in col_cells:
+                    if t in ("s", "str", "inlineStr") and isinstance(val, str) and num_val_re.match(val.strip()):
+                        numeric_as_text.append(f"{s}!{coord or f'R{r_num}C{c_num}'}={val.strip()!r}")
+                        if len(numeric_as_text) >= 8:
+                            break
+                if len(numeric_as_text) >= 8:
+                    break
+    print(json.dumps({
+        "hash": h,
+        "dropped_sheets": dropped,
+        "altered_headers": altered,
+        "formula_errors": formula_errors,
+        "numeric_as_text": numeric_as_text,
+        "notes": notes[:24],
+        "summary": ", ".join(summary_parts)[:1800],
+    }, ensure_ascii=False))
+except Exception as exc:
+    print(json.dumps({"hash": h, "guard_error": f"{type(exc).__name__}: {str(exc)[:160]}"}, ensure_ascii=False))
 """
 
 _CONFIG_GUARD = r"""

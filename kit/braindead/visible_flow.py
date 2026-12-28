@@ -308,26 +308,49 @@ def _ocr_point(rows,pattern,*,y_min=0,y_max=800):
     return None
 
 async def _ocr_view(s,view):
-    """Run screen_reader.read_screen on a live data-URI screenshot when screen_rows is empty."""
-    url=(view or {}).get('image_url',{}).get('url','') if isinstance(view,dict) else ''
-    if not url.startswith('data:image/png;base64,'):return []
-    b64=url.split(',',1)[1]
-    from . import screen_reader
+    """Run screen_reader.read_screen on live desktop screenshot without passing huge base64 in argv."""
+    from . import screen_reader, queue_ui
     if not getattr(s.env,'screen_ocr',False):
         s.env.screen_ocr=await screen_reader.setup(s.env)
-    if not getattr(s.env,'screen_ocr',False):return []
-    prog=(screen_reader._FUNCTIONS+
-          f"import base64,tempfile\nwith tempfile.NamedTemporaryFile(dir='/tmp',suffix='.png') as f:\n"
-          f"    f.write(base64.b64decode({b64!r}));f.flush()\n"
-          f"    try:print(json.dumps(read_screen(f.name),ensure_ascii=False))\n"
-          f"    except Exception:print('[]')\n")
+    if not getattr(s.env,'screen_ocr',False):
+        s._last_ocr_err='ocr_setup_false'
+        return []
+    if getattr(s.wf,'remote',False):
+        prog=(queue_ui._TRANSPORT+'\n'+screen_reader._FUNCTIONS+
+              "import tempfile\n"
+              "try:\n"
+              "    raw=invoke(None)\n"
+              "    with tempfile.NamedTemporaryFile(dir='/tmp',suffix='.png') as f:\n"
+              "        f.write(raw);f.flush()\n"
+              "        print(json.dumps(read_screen(f.name),ensure_ascii=False))\n"
+              "except Exception as e:\n"
+              "    print(json.dumps({'err':type(e).__name__+':'+str(e)[:80]}))\n")
+    else:
+        url=(view or {}).get('image_url',{}).get('url','') if isinstance(view,dict) else ''
+        if not url.startswith('data:image/png;base64,'):
+            s._last_ocr_err='no_png_uri'
+            return []
+        b64=url.split(',',1)[1]
+        if len(b64)>=60000:
+            s._last_ocr_err='b64_too_large'
+            return []
+        prog=(screen_reader._FUNCTIONS+
+              f"import base64,tempfile\nwith tempfile.NamedTemporaryFile(dir='/tmp',suffix='.png') as f:\n"
+              f"    f.write(base64.b64decode({b64!r}));f.flush()\n"
+              f"    try:print(json.dumps(read_screen(f.name),ensure_ascii=False))\n"
+              f"    except Exception as e:print(json.dumps({{'err':type(e).__name__+':'+str(e)[:80]}}))\n")
     try:
         rows=await s.script(prog,seconds=20)
+        if isinstance(rows,dict) and rows.get('err'):
+            s._last_ocr_err=str(rows['err'])[:80]
+            return []
         if isinstance(rows,list):
             cleaned=[[x,y,t] for x,y,t in rows if isinstance(x,int) and isinstance(y,int) and 0<=x<1280 and 0<=y<800 and isinstance(t,str)]
+            s._last_ocr_err='ok' if cleaned else 'empty_rows'
             if cleaned:s.env.screen_rows=cleaned
             return cleaned
-    except (ValueError,TypeError,RuntimeError,OSError,TimeoutError):pass
+    except (ValueError,TypeError,RuntimeError,OSError,TimeoutError) as exc:
+        s._last_ocr_err=type(exc).__name__+':'+str(exc)[:60]
     return []
 
 def _filter_active(s,v,rows=None):
@@ -346,20 +369,24 @@ def _filter_active(s,v,rows=None):
 
 async def credit(s,opening):
     today=datetime.strptime(re.search(r'Hôm nay là ngày (\d\d/\d\d/\d{4})',s.env.task)[1],'%d/%m/%Y').date()
+    s._last_ocr_err='preloaded'
     rows=getattr(s.env,'screen_rows',None) or getattr(s.wf,'rows',None) or ()
     open_img=next((x for x in reversed(opening or ()) if isinstance(x,dict) and x.get('type')=='image_url'),None)
-    if not rows and open_img is not None:
+    if not rows and (getattr(s.wf,'remote',False) or open_img is not None):
         rows=await _ocr_view(s,open_img)
     pdf_pt=_ocr_point(rows,r'quy che|pdf',y_min=90,y_max=320) or [243,220]
     flt_pt=_ocr_point(rows,r'cho duyet',y_min=90,y_max=280) or [1110,178]
     pdf=await see(s,pdf_pt,['wait'],['view'],['scroll',700,480,4],['view'],['key','ctrl+1'],flt_pt,['wait'])
     if not _filter_active(s,s.wf.views[-1],rows):
-        rows2=await _ocr_view(s,pdf[-1]) if pdf else ()
+        rows2=await _ocr_view(s,pdf[-1] if pdf else None)
         flt2=_ocr_point(rows2,r'cho duyet',y_min=90,y_max=280)
         if flt2 and flt2!=flt_pt:
             pdf[-1]=(await see(s,flt2,['wait']))[-1]
             rows=rows2
-    require(_filter_active(s,s.wf.views[-1],rows),'Chưa lọc đơn chờ duyệt')
+            flt_pt=flt2
+    top_labels=[f"{r[2][:18]}@{r[0]},{r[1]}" for r in (rows or ()) if len(r)>=3 and isinstance(r[1],int) and r[1]<=260][:6]
+    ocr_err=getattr(s,'_last_ocr_err','none')
+    require(_filter_active(s,s.wf.views[-1],rows),f'Chưa lọc đơn chờ duyệt [rows={len(rows)}, pdf={pdf_pt}, flt={flt_pt}, top={top_labels}, err={ocr_err}]')
     scope=await s.pair('credit_scope','Đọc quy chế và danh sách đã lọc. Trả {"days":ngưỡng_quá_hạn_nghiêm_ngặt,"count":tổng_đơn_đang_chờ,"orders":[["DH-...","KH-...","YYYY-MM-DD HH:MM",tiền_đã_gồm_vận_chuyển]]}. Theo đúng thứ tự dòng, phải thấy tất cả. Chỉ khi ưu tiên NO_QUA_HAN rồi VUOT_HAN_MUC, quá hạn đúng ngưỡng và chạm hạn mức vẫn được, cộng dồn đơn duyệt theo giờ.',pdf,lambda x:credit_scope(x,today))
     accounts={}
     details={}

@@ -939,7 +939,10 @@ class Gate:
             if (kind=='action' and fn=='review_mail' and getattr(wf,'sales',None)
                     and isinstance(decision,dict) and decision.get('verdict')=='conflict'):
                 from .sales import signature
-                wf.rejected_orders.add(signature(wf.sales))
+                sig=signature(wf.sales)
+                wf.rejected_orders.add(sig)
+                if hasattr(wf,'rejected_reasons'):
+                    wf.rejected_reasons[sig]=str(reason or '').strip()[:280]
                 wf.sales=None
                 reason="Sửa lại toàn bộ đề xuất từ chứng từ, không lặp confirm. "+reason
             elif (fn=='review_mail' and kind in ('action','batch') and isinstance(decision,dict)

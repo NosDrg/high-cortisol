@@ -82,6 +82,8 @@ async def endcheck(name,text,where,mode):
         if _CHECK in command:return await box.exec(command,timeout_sec)
         if '/app/files/phieu_thu' in command and 'iterdir' in command:
             return result('[]')
+        if 'xl/workbook.xml' in command:
+            return result('{}')
         if code in command:
             if mode!='missing':path.write_bytes(payload)
             return result('')

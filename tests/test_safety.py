@@ -877,3 +877,102 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(m2,"FINISHED")
         # Verify brand-new summary workbook does not flag dropped_sheets in _EXCEL_GUARD logic
         self.assertIn("check_sheets = bool(in_file and (same_name is not None or preserve_sheets))",delivery._EXCEL_GUARD)
+
+    async def test_v222_stdlib_excel_guard_and_probe_fixes(self):
+        import io, inspect, contextlib, tempfile, openpyxl
+        from pathlib import Path
+        from braindead import delivery, mailroom, sales, shop, visible_flow
+        # 1. Pure-stdlib _EXCEL_GUARD (with openpyxl blocked) catches dropped sheet, #REF!, and numeric-as-text '110'
+        with tempfile.TemporaryDirectory() as td:
+            in_dir=Path(td)/"files"; out_dir=Path(td)/"out"
+            in_dir.mkdir(); out_dir.mkdir()
+            wb_in=openpyxl.Workbook()
+            ws_d=wb_in.active; ws_d.title="Dữ liệu"; ws_d.append(["NV01","ĐH-110"])
+            ws_k=wb_in.create_sheet("Kết quả"); ws_k.append(["Mã nhân viên","Số hiệu đơn"])
+            wb_in.save(in_dir/"data.xlsx")
+            # Bad output: dropped Dữ liệu, #REF! error, and string '110'
+            wb_bad=openpyxl.Workbook()
+            ws_b=wb_bad.active; ws_b.title="Kết quả"
+            ws_b.append(["Mã nhân viên","Số hiệu đơn"])
+            ws_b.append(["NV01","110"])
+            ws_b["C2"]="#REF!"
+            wb_bad.save(out_dir/"data.xlsx")
+            # Good output: Dữ liệu preserved and 110 is numeric int
+            wb_ok=openpyxl.Workbook()
+            ws_od=wb_ok.active; ws_od.title="Dữ liệu"; ws_od.append(["NV01","ĐH-110"])
+            ws_ok=wb_ok.create_sheet("Kết quả")
+            ws_ok.append(["Mã nhân viên","Số hiệu đơn"])
+            ws_ok.append(["NV01",110])
+            wb_ok.save(out_dir/"good.xlsx")
+            guard_src=delivery._EXCEL_GUARD.replace('Path("/app/files")',f'Path({str(in_dir)!r})')
+            def run_guard(p_out):
+                buf=io.StringIO()
+                ns={"out_path":str(p_out),"preserve_sheets":True,"check_numeric":True}
+                with patch.dict("sys.modules",{"openpyxl":None}),contextlib.redirect_stdout(buf):
+                    exec(compile(guard_src,"excel_guard","exec"),ns)
+                return json.loads(buf.getvalue())
+            res_bad=run_guard(out_dir/"data.xlsx")
+            self.assertEqual(res_bad["dropped_sheets"],["Dữ liệu"])
+            self.assertTrue(any("#REF!" in e for e in res_bad["formula_errors"]))
+            self.assertTrue(any("'110'" in e for e in res_bad["numeric_as_text"]))
+            res_ok=run_guard(out_dir/"good.xlsx")
+            self.assertEqual(res_ok["dropped_sheets"],[])
+            self.assertEqual(res_ok["formula_errors"],[])
+            self.assertEqual(res_ok["numeric_as_text"],[])
+
+        # 2. Duplicate-plan warning retains prior conflict reason (truncated cleanly)
+        env,d,p,g=setup("Bán hàng B2B http://shop.local:8080/erp /app/.session")
+        wf_m=mailroom.Workflow(d)
+        wf_m.kind="orders"; wf_m.active=True; wf_m.today="2026-08-12"; wf_m.data={}
+        proposed={"requests":{"KH-204":{"customer":"Bắc Hải","address":"a@b.c","mail":"M-106","group":"Đại lý","create":False,"lines":[["SKU1",1,100]],"total":100,"body":"ok"}},"answer":{}}
+        sig=sales.signature(proposed)
+        wf_m.rejected_orders.add(sig)
+        wf_m.rejected_reasons[sig]="Sai nhóm giá KH-204: ảnh M-102 ghi Đại lý"
+        orig_plan=mailroom.sales_plan
+        try:
+            mailroom.sales_plan=lambda *a,**kw:proposed
+            msg_dup=await wf_m.call("review_mail",{"data":json.dumps({"request_review":True,"stop":[],"requests":{"KH-204":{"mail":"M-106","create":False,"group":"Đại lý","lines":{"SKU1":1}}}})})
+            self.assertIn("Lý do bác trước: Sai nhóm giá KH-204",msg_dup)
+        finally:
+            mailroom.sales_plan=orig_plan
+
+        # 3. shop.py claims readback surfaces problem detail & handles ungrouped digits
+        self.assertIn("Chi tiết:",inspect.getsource(shop.Workflow.call)) if hasattr(__import__("inspect"),"getsource") else None
+        self.assertIn(r"(?<!\d)[0-9]+(?:[ ,.]\d{3})*(?!\d)",shop._PROGRAM)
+        env_s,d_s,p_s,g_s=setup("Công tác phí http://shop.local:8080/erp /app/.session")
+        wf_s=shop.Workflow(d_s)
+        wf_s.kind="claims"; wf_s.active=True
+        wf_s.data={"records":{"DN-6272":{"details":"ok","bill":"ok"}},"policy":"QUA_HAN_NOP"}
+        wf_s.run=AsyncMock(return_value={"verified":[],"problem":{"where":"DN-6272","error":"ValueError","line":595}})
+        out_s=await wf_s.call("settle_requests",{"plan_json":json.dumps({"DN-6272":{"amount":5560000,"reason":None}}),"explanation":"ok"})
+        self.assertIn("DN-6272 ValueError@595",out_s)
+
+        # 4. visible_flow.credit() uses remote invoke(None) without base64 argv & enriches cf diagnostics
+        env_c,d_c,p_c,g_c=setup("Hôm nay là ngày 10/05/2026")
+        env_c.screen_rows=[]; env_c.screen_ocr=True
+        seen_progs=[]
+        async def fake_script_c(prog,seconds=40,packages=False):
+            seen_progs.append(prog)
+            return [[200,150,"Don hang cho duyet"]]
+        class BlankView:
+            def pixel(self,x,y):return (255,255,255)
+        wf_c=N(views=[BlankView()],rows=None,remote=True)
+        s_c=N(env=env_c,wf=wf_c,script=fake_script_c)
+        orig_see=visible_flow.see
+        try:
+            visible_flow.see=AsyncMock(return_value=[])
+            with self.assertRaises(ValueError) as cm:
+                await visible_flow.credit(s_c,[])
+            self.assertIn("rows=1",str(cm.exception))
+            self.assertIn("top=",str(cm.exception))
+            self.assertIn("err=ok",str(cm.exception))
+            self.assertTrue(seen_progs and "invoke(None)" in seen_progs[0])
+        finally:
+            visible_flow.see=orig_see
+
+        # 5. document() FileNotFoundError on GUI task appends tab-switch hint
+        env_d,d_d,p_d,g_d=setup("Màn hình GUI http://gui.local:8000 /app/.gui_token")
+        d_d.gui=True
+        env_d.call=AsyncMock(return_value="Lỗi FileNotFoundError. Kiểm tra tệp PDF và công cụ đọc trong container.")
+        doc_msg=await d_d.call("document",{"path":"/tmp/quy_che.pdf","mode":"text"})
+        self.assertIn('["key","ctrl+2"]',doc_msg)

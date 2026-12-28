@@ -587,11 +587,14 @@ def dynamic():
                     save.click()
                     p.wait_for_timeout(900)
                     after=open_claim(current,handles[current])
+                    if 'Chờ duyệt' in after:
+                        p.wait_for_timeout(1200)
+                        after=open_claim(current,handles[current])
                     if refuse:
                         check('Từ chối' in after and refuse in after,'rejection')
                     else:
                         check("Đã duyệt" in after and any(to_int(x)==row['amount'] for x in
-                              re.findall(r'(?<!\d)[0-9]+(?:[,.]\d{3})+(?!\d)',after)),'approval')
+                              re.findall(r'(?<!\d)[0-9]+(?:[ ,.]\d{3})*(?!\d)',after)),'approval')
                     done.append(current)
         elif kind=='refund':
             current=ids[0]
@@ -770,7 +773,11 @@ class Workflow:
                     if hasattr(self.d,'ledger'):
                         self.d.ledger.interrupted=True
                         self.d.ledger.refresh()
-                        return "Không gửi lại. Còn dòng chưa xác minh. "+self.d.ledger.hint()
+                        prob=data.get('problem')
+                        p_note=''
+                        if isinstance(prob,dict):
+                            p_note=f" Chi tiết: {prob.get('where','')} {prob.get('error','')}@{prob.get('line','')}."
+                        return "Không gửi lại. Còn dòng chưa xác minh. "+self.d.ledger.hint()+p_note
                     if data.get("problem",{}).get("attempt"):
                         return "Không gửi lại. Chưa xác minh đủ. "+json.dumps(data,ensure_ascii=False)[:830]
                     self.blocked=False
