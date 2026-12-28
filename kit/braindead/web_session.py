@@ -965,7 +965,8 @@ def browser_steps(args):
         if args['mode']!='commit':raise ValueError("Chỉ đọc lại sau commit")
         browser_steps({'mode':'read','steps_json':args['readback_json']})
     steps=strict_json(args["steps_json"])
-    if not isinstance(steps,list) or not 1<=len(steps)<=20:raise ValueError("Cần 1–20 thao tác")
+    max_ops=20 if args["mode"]=="commit" else 30
+    if not isinstance(steps,list) or not 1<=len(steps)<=max_ops:raise ValueError(f"Cần 1–{max_ops} thao tác")
     for i,op in enumerate(steps):
         if not isinstance(op,list) or not op or any(type(x)!=str or not 0<len(x.strip())<=2400 for x in op):
             raise ValueError("Sai tham số thao tác")

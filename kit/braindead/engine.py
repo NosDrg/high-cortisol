@@ -594,7 +594,7 @@ class Engine:
                 bad=int(args is None or bool(re.search(r"^Exit [1-9]|Traceback|^Lỗi công cụ|^Chưa thể|^Sai công cụ|^Ngoài phạm vi|^Desktop HTTP|^Đã bỏ qua|^Công cụ hết giờ",compact_result)))
                 if compact_result.startswith("Không tạo riêng đầu đơn"):
                     blocked_commit_browser+=1
-                elif fn=="review_mail":
+                elif fn=="review_mail" and not bad and not compact_result.startswith(("Cần kiểm tra","Chưa","Lỗi","Sai")):
                     blocked_commit_browser=0
                 repeat_skips=repeat_skips+1 if compact_result.startswith("Đã bỏ qua hành động lặp") else 0
                 if bad and compact_result[:80]==last_reject:

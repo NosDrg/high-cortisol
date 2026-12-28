@@ -1,6 +1,6 @@
 """Evidence-first routes. Only in-task files, visible pages and ordinary controls are used."""
 from __future__ import annotations
-import json,time
+import json,re,time,unicodedata
 from . import actions, safety
 from .report_shape import strict_json
 
@@ -11,7 +11,13 @@ def encode(value):
     return json.dumps(value,ensure_ascii=False,separators=(',',':'),sort_keys=True,allow_nan=False)
 
 def _canon(value):
-    if isinstance(value,str):return ' '.join(value.split())
+    if isinstance(value,str):
+        s=' '.join(unicodedata.normalize('NFC',value).split())
+        if re.fullmatch(r'[1-9]\d{0,2}(?:[.,]\d{3})+',s) or re.fullmatch(r'(?:0|[1-9]\d*)',s):
+            return int(re.sub(r'[.,]','',s))
+        if len(s)>1 and s[-1] in '.,;' and not re.search(r'\d$',s[:-1]):
+            s=s[:-1].rstrip()
+        return s
     if isinstance(value,list):return [_canon(x) for x in value]
     if isinstance(value,dict):return {_canon(k) if isinstance(k,str) else k:_canon(v) for k,v in value.items()}
     return value

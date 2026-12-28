@@ -599,13 +599,14 @@ class Gate:
             try:
                 browser_steps(args)
                 self._bad_browser_streak=0
-            except (ValueError,KeyError,TypeError,RecursionError):
+            except (ValueError,KeyError,TypeError,RecursionError) as exc:
                 self._bad_browser_streak=getattr(self,'_bad_browser_streak',0)+1
+                why=f' ({str(exc)[:100]})' if type(exc)==ValueError and str(exc) else ''
                 extra=(' Gợi ý khôi phục: dùng mode="read" với ["menu",...], ["click",...], ["inspect"] hoặc '
-                       '["select"/"fill", "<tên_bộ_lọc>", "..."] (q/search/filter/status/kho/dept); '
+                       '["select"/"fill", "<tên_bộ_lọc>", "..."] (q/search/filter/status/kho/dept/Mã hàng/Tìm kiếm); '
                        'hoặc mode="commit" kết thúc bằng đúng 1 ["submit", "<tên nút>"].') if self._bad_browser_streak>=2 else ''
                 if args.get("mode")!="commit":
-                    return ('Sai thao tác trang. Chế độ read chỉ dùng menu, click, inspect hoặc fill/select trên ô tìm kiếm/bộ lọc. '
+                    return ('Sai thao tác trang'+why+'. Chế độ read chỉ dùng menu, click, inspect hoặc fill/select trên ô tìm kiếm/bộ lọc. '
                             'fill/select ghi dữ liệu chỉ thuộc commit kèm submit ở cuối. Lệnh chưa gửi.'+extra)
                 # A preview occasionally arrives with mode=commit. Only
                 # downgrade it to a read when every step is read-compatible.
@@ -613,8 +614,9 @@ class Gate:
                 try:
                     browser_steps(args)
                     self._bad_browser_streak=0
-                except (ValueError,KeyError,TypeError,RecursionError):
-                    return ("Sai thao tác trang. commit phải có đúng một submit cuối. Dùng đúng tên điều khiển từ inspect. Lệnh chưa gửi."+extra)
+                except (ValueError,KeyError,TypeError,RecursionError) as exc2:
+                    why2=f' ({str(exc2)[:100]})' if type(exc2)==ValueError and str(exc2) else ''
+                    return ("Sai thao tác trang"+why2+". commit phải có đúng một submit cuối. Dùng đúng tên điều khiển từ inspect. Lệnh chưa gửi."+extra)
         if self.d.packet and getattr(self.d.packet,'needs_repair',False) and (fn=="finish" or risk(fn,args,self.d)):
             return "Cần sửa hồ sơ trước. Không gửi hoặc kết thúc khi bản nháp còn mâu thuẫn."
         if self.d.packet and self.d.packet.catalog and (fn=="finish" or risk(fn,args,self.d)):
@@ -666,6 +668,12 @@ class Gate:
                     cash+=' So người nhận với thư gốc và nội dung đã điền với bảng thư đi. Khi bảng không hiển thị thân thư, so nhãn trên ảnh điền trước gửi. '
                     cash+=('Trong decision_json mỗi khách phải có thêm to (email người nhận trên thư đi) và ticket (mã phiếu yêu cầu). '
                            if self.mail_kind=='profiles' else 'Trong decision_json bắt buộc thêm to (email người nhận trên thư đi). ')
+            if not self.mail_kind and not (book and (book.cash or book.scope)) and not self.env.artifacts:
+                for im in [*list(self.source_images)[-2:], *list(self.recent)[-4:]]:
+                    if isinstance(im,dict) and im.get('type')=='image_url' and im not in [*original,proof.after,pics[-1],*support]:
+                        support.append(im)
+                if self.stats.get("approved",0)>0:
+                    cash+="Bước lưu đáp án đã được đối chiếu trước đó; nếu ảnh sau lưu hiển thị xác nhận đã lưu cùng đủ giá trị đã nhập thì trả match, không từ chối chỉ vì trang khác của tài liệu không nằm trên màn hình hiện tại. "
             if book and (book.scope or book.cash):
                 support.extend(getattr(self.d.desk,'policy_view',[]))
                 if book.cash:
@@ -906,7 +914,9 @@ class Gate:
                         "Lập lại phương án. Chỉ đưa vào items dòng đủ điều kiện, kiểm tra số tiền từng dòng, "
                         "lý do từ chối phần còn lại. Không ghi tệp thay giao dịch.")
             if kind in ("web","readback"):self.web_read=""
-            return "Chưa xác nhận, không thực hiện thao tác này. Đọc lại nguồn và đối chiếu. "+excerpt(reason,520)
+            verdict_tag=f"[{decision.get('verdict')}] " if isinstance(decision,dict) and decision.get('verdict') else ""
+            brief=(reason[:220]+" ... "+reason[-360:]) if len(reason)>580 else reason
+            return "Chưa xác nhận, không thực hiện thao tác này. Đọc lại nguồn và đối chiếu. "+verdict_tag+brief
         self.open_issue=False
         self.stats["approved"]+=1
         if fn=="browser_step" and kind=="action":

@@ -319,6 +319,15 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
             disambiguate_select(selects,"status","Tất cả")
         self.assertIn("Select hiển thị" if "Select" in str(ctx.exception) else "select hiển thị", str(ctx.exception))
 
+    def test_pair_canon_normalization(self):
+        import unicodedata
+        from braindead.reviewed import _canon, encode
+        a={"total":"9.720.000","mst":"0106112201","name":unicodedata.normalize("NFD","Cần Thơ."),"b":1,"a":2}
+        b={"a":2,"b":1,"name":unicodedata.normalize("NFC","  Cần   Thơ  "),"mst":"0106112201","total":9720000}
+        self.assertEqual(encode(_canon(a)),encode(_canon(b)))
+        # Leading-zero IDs/MSTs stay strings and are not coerced to int
+        self.assertEqual(_canon("0106112201"),"0106112201")
+
     async def test_require_catalog_before_submission(self):
         from braindead.packet import check_catalog,parse_catalog
         task=('Lấy mã loại và tên tệp nộp bắt buộc của các tài liệu trong /app/cases/ từ Hộp thư. '
