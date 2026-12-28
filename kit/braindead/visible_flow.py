@@ -297,15 +297,17 @@ def decide_credit(scope,accounts,today):
         plan[code]=dict(customer=cust,previous=previous,amount=amount,reason=reason)
     return plan
 
-def _ocr_point(rows,pattern,*,y_min=0,y_max=800):
+def _ocr_point(rows,pattern,*,x_min=0,y_min=0,y_max=800,rightmost=False):
+    hits=[]
     for row in rows or ():
         try:
             bx,by,text=row
             plain=''.join(c for c in unicodedata.normalize('NFKD',str(text).replace('đ','d').replace('Đ','D')) if not unicodedata.combining(c)).lower()
-            if type(bx)==int and type(by)==int and 0<bx<1280 and y_min<=by<=y_max and re.search(pattern,plain):
-                return [bx,by]
+            if type(bx)==int and type(by)==int and max(1,x_min)<=bx<1280 and y_min<=by<=y_max and re.search(pattern,plain):
+                hits.append([bx,by])
         except (ValueError,TypeError):pass
-    return None
+    if not hits:return None
+    return max(hits,key=lambda pt:pt[0]) if rightmost else hits[0]
 
 async def _ocr_view(s,view):
     """Run screen_reader.read_screen on live desktop screenshot without passing huge base64 in argv."""
@@ -353,18 +355,23 @@ async def _ocr_view(s,view):
         s._last_ocr_err=type(exc).__name__+':'+str(exc)[:60]
     return []
 
-def _filter_active(s,v,rows=None):
+def _filter_active(s,v,rows=None,flt_pt=None):
     if green(v,974,180):return True
+    centers=[]
+    if flt_pt and len(flt_pt)==2 and isinstance(flt_pt[0],int) and isinstance(flt_pt[1],int) and flt_pt[0]>=700:
+        centers.append((flt_pt[0],flt_pt[1]))
     for row in (rows or getattr(s.env,'screen_rows',None) or getattr(s.wf,'rows',None) or ()):
         try:
             bx,by,text=row
             plain=''.join(c for c in unicodedata.normalize('NFKD',str(text).replace('đ','d').replace('Đ','D')) if not unicodedata.combining(c)).lower()
-            if 'cho duyet' in plain and type(bx)==int and type(by)==int and 80<=by<=280:
-                for dx in range(-55,56,5):
-                    for dy in range(-16,17,4):
-                        x,y=bx+dx,by+dy
-                        if 0<=x<1280 and 0<=y<800 and green(v,x,y):return True
+            if 'cho duyet' in plain and type(bx)==int and type(by)==int and bx>=700 and 80<=by<=280:
+                centers.append((bx,by))
         except (ValueError,TypeError):pass
+    for bx,by in centers:
+        for dx in range(-55,56,5):
+            for dy in range(-16,17,4):
+                x,y=bx+dx,by+dy
+                if 0<=x<1280 and 0<=y<800 and green(v,x,y):return True
     return any(green(v,x,y) for y in (150,165,172,180,188,200,210,220) for x in range(840,1200,8))
 
 async def credit(s,opening):
@@ -375,18 +382,18 @@ async def credit(s,opening):
     if not rows and (getattr(s.wf,'remote',False) or open_img is not None):
         rows=await _ocr_view(s,open_img)
     pdf_pt=_ocr_point(rows,r'quy che|pdf',y_min=90,y_max=320) or [243,220]
-    flt_pt=_ocr_point(rows,r'cho duyet',y_min=90,y_max=280) or [1110,178]
+    flt_pt=_ocr_point(rows,r'cho duyet',x_min=700,y_min=90,y_max=280,rightmost=True) or [1110,178]
     pdf=await see(s,pdf_pt,['wait'],['view'],['scroll',700,480,4],['view'],['key','ctrl+1'],flt_pt,['wait'])
-    if not _filter_active(s,s.wf.views[-1],rows):
+    if not _filter_active(s,s.wf.views[-1],rows,flt_pt):
         rows2=await _ocr_view(s,pdf[-1] if pdf else None)
-        flt2=_ocr_point(rows2,r'cho duyet',y_min=90,y_max=280)
+        flt2=_ocr_point(rows2,r'cho duyet',x_min=700,y_min=90,y_max=280,rightmost=True)
         if flt2 and flt2!=flt_pt:
             pdf[-1]=(await see(s,flt2,['wait']))[-1]
             rows=rows2
             flt_pt=flt2
     top_labels=[f"{r[2][:18]}@{r[0]},{r[1]}" for r in (rows or ()) if len(r)>=3 and isinstance(r[1],int) and r[1]<=260][:6]
     ocr_err=getattr(s,'_last_ocr_err','none')
-    require(_filter_active(s,s.wf.views[-1],rows),f'Chưa lọc đơn chờ duyệt [rows={len(rows)}, pdf={pdf_pt}, flt={flt_pt}, top={top_labels}, err={ocr_err}]')
+    require(_filter_active(s,s.wf.views[-1],rows,flt_pt),f'Chưa lọc đơn chờ duyệt [rows={len(rows)}, pdf={pdf_pt}, flt={flt_pt}, top={top_labels}, err={ocr_err}]')
     scope=await s.pair('credit_scope','Đọc quy chế và danh sách đã lọc. Trả {"days":ngưỡng_quá_hạn_nghiêm_ngặt,"count":tổng_đơn_đang_chờ,"orders":[["DH-...","KH-...","YYYY-MM-DD HH:MM",tiền_đã_gồm_vận_chuyển]]}. Theo đúng thứ tự dòng, phải thấy tất cả. Chỉ khi ưu tiên NO_QUA_HAN rồi VUOT_HAN_MUC, quá hạn đúng ngưỡng và chạm hạn mức vẫn được, cộng dồn đơn duyệt theo giờ.',pdf,lambda x:credit_scope(x,today))
     accounts={}
     details={}

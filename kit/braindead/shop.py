@@ -586,15 +586,17 @@ def dynamic():
                     fail['attempt']=True
                     save.click()
                     p.wait_for_timeout(900)
+                    p.reload(wait_until='domcontentloaded')
                     after=open_claim(current,handles[current])
                     if 'Chờ duyệt' in after:
                         p.wait_for_timeout(1200)
+                        p.reload(wait_until='domcontentloaded')
                         after=open_claim(current,handles[current])
                     if refuse:
                         check('Từ chối' in after and refuse in after,'rejection')
                     else:
                         check("Đã duyệt" in after and any(to_int(x)==row['amount'] for x in
-                              re.findall(r'(?<!\d)[0-9]+(?:[ ,.]\d{3})*(?!\d)',after)),'approval')
+                              re.findall(r'(?<!\d)[0-9]+(?:[\s,.]\d{3})*(?!\d)',after)),'approval')
                     done.append(current)
         elif kind=='refund':
             current=ids[0]
@@ -686,6 +688,8 @@ try:
 except Exception as err:
     import traceback
     fail['error']=type(err).__name__
+    if isinstance(err,ValueError):
+        fail['reason']=re.sub(r'\s+',' ',str(err))[:80]
     fail['line']=traceback.extract_tb(err.__traceback__)[-1].lineno
     fail['where']=current
     fail['verified']=done
@@ -776,7 +780,8 @@ class Workflow:
                         prob=data.get('problem')
                         p_note=''
                         if isinstance(prob,dict):
-                            p_note=f" Chi tiết: {prob.get('where','')} {prob.get('error','')}@{prob.get('line','')}."
+                            r_tag=f"({prob['reason']})" if prob.get('reason') else ''
+                            p_note=f" Chi tiết: {prob.get('where','')} {prob.get('error','')}{r_tag}@{prob.get('line','')}."
                         return "Không gửi lại. Còn dòng chưa xác minh. "+self.d.ledger.hint()+p_note
                     if data.get("problem",{}).get("attempt"):
                         return "Không gửi lại. Chưa xác minh đủ. "+json.dumps(data,ensure_ascii=False)[:830]

@@ -938,7 +938,7 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
 
         # 3. shop.py claims readback surfaces problem detail & handles ungrouped digits
         self.assertIn("Chi tiết:",inspect.getsource(shop.Workflow.call)) if hasattr(__import__("inspect"),"getsource") else None
-        self.assertIn(r"(?<!\d)[0-9]+(?:[ ,.]\d{3})*(?!\d)",shop._PROGRAM)
+        self.assertIn(r"(?<!\d)[0-9]+(?:[\s,.]\d{3})*(?!\d)",shop._PROGRAM)
         env_s,d_s,p_s,g_s=setup("Công tác phí http://shop.local:8080/erp /app/.session")
         wf_s=shop.Workflow(d_s)
         wf_s.kind="claims"; wf_s.active=True
@@ -976,3 +976,34 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         env_d.call=AsyncMock(return_value="Lỗi FileNotFoundError. Kiểm tra tệp PDF và công cụ đọc trong container.")
         doc_msg=await d_d.call("document",{"path":"/tmp/quy_che.pdf","mode":"text"})
         self.assertIn('["key","ctrl+2"]',doc_msg)
+
+    async def test_v223_filter_region_rejected_reason_and_shop_problem_where(self):
+        from braindead import visible_flow, mailroom, sales, shop
+        # 1. _ocr_point / credit() picks right-side 'cho duyet' (x>=700) and ignores left-side [325, 262]
+        rows=[[325,262,"Danh sach don cho duyet"],[1085,178,"Cho duyet cong no"],[243,220,"Quy che PDF"]]
+        self.assertEqual(visible_flow._ocr_point(rows,r'cho duyet',x_min=700,y_min=90,y_max=280,rightmost=True),[1085,178])
+        rows_left_only=[[325,262,"Danh sach don cho duyet"]]
+        self.assertIsNone(visible_flow._ocr_point(rows_left_only,r'cho duyet',x_min=700,y_min=90,y_max=280,rightmost=True))
+
+        # 2. rejected_reasons keeps trailing KH-205 / SAI lines well past char 280 and prioritizes error lines if >900 chars
+        long_ok="KH-204: " + ("đúng đơn giá, đúng nhóm giá Đại lý, tổng hợp lệ; " * 22)
+        long_reason=long_ok + "\nKH-205: SAI số lượng UPS-SA1000 không khớp phụ lục PL-100.csv (đề xuất 5, thực tế 8)."
+        self.assertGreater(len(long_reason),900)
+        clipped=mailroom._clip_reason(long_reason)
+        self.assertLessEqual(len(clipped),900)
+        self.assertIn("KH-205: SAI",clipped)
+        mid_reason="KH-204: " + ("OK " * 120) + "KH-205: SAI mã hàng."
+        self.assertGreater(len(mid_reason),350)
+        self.assertLessEqual(len(mid_reason),900)
+        self.assertEqual(mailroom._clip_reason(mid_reason),mid_reason)
+
+        # 3. shop.py problem surfaces ValueError(where) + reload in claims readback
+        self.assertIn("fail['reason']",shop._PROGRAM)
+        self.assertIn("p.reload(wait_until='domcontentloaded')",shop._PROGRAM)
+        env_s,d_s,p_s,g_s=setup("Công tác phí http://shop.local:8080/erp /app/.session")
+        wf_s=shop.Workflow(d_s)
+        wf_s.kind="claims"; wf_s.active=True
+        wf_s.data={"records":{"DN-6272":{"details":"ok","bill":"ok"}},"policy":"QUA_HAN_NOP"}
+        wf_s.run=AsyncMock(return_value={"verified":[],"problem":{"where":"DN-6272","error":"ValueError","reason":"approval","line":15}})
+        out_s=await wf_s.call("settle_requests",{"plan_json":json.dumps({"DN-6272":{"amount":5560000,"reason":None}}),"explanation":"ok"})
+        self.assertIn("DN-6272 ValueError(approval)@15",out_s)

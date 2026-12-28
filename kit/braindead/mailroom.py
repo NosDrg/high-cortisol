@@ -625,6 +625,23 @@ def bind_order(message,mail,notes,item,today):
     return number,appendix
 
 
+def _clip_reason(text,limit=900):
+    s=str(text or '').strip()
+    if len(s)<=limit:return s
+    parts=[p.strip() for p in re.split(r'[\n;]+|(?<=[.!?])\s+',s) if p.strip()]
+    err_re=re.compile(r'SAI|không khớp|chưa|thiếu|mâu thuẫn|đề xuất|✗|\bsai\b',re.I)
+    flagged=[p for p in parts if err_re.search(p)]
+    if flagged:
+        joined=' | '.join(flagged)
+        if len(joined)<=limit:
+            rem=limit-len(joined)-5
+            if rem>60:
+                tail=s[-rem:].lstrip()
+                if tail not in joined:return (joined+' ... '+tail)[:limit]
+            return joined
+        return joined[-limit:]
+    return s[:limit//3]+' ... '+s[-(limit-limit//3-5):]
+
 class Workflow:
     def __init__(self,delivery):
         self.d=delivery
@@ -1020,7 +1037,7 @@ class Workflow:
                 sig=sales.signature(proposed)
                 if sig in self.rejected_orders:
                     self.order_repeats+=1
-                    prior=(getattr(self,'rejected_reasons',None) or {}).get(sig,'').strip()[:280]
+                    prior=_clip_reason((getattr(self,'rejected_reasons',None) or {}).get(sig,''))
                     if prior:
                         return f'Phương án trùng lần bị bác. Lý do bác trước: {prior}. Sửa đúng trường mâu thuẫn từ chứng từ gốc, không lặp xác nhận.'
                     return 'Phương án trùng lần bị bác. Sửa trường mâu thuẫn từ chứng từ gốc, không lặp xác nhận.'
