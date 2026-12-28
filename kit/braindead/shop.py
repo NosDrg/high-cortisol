@@ -431,8 +431,8 @@ def commit_claim(key,row):
         check(reason in after.text or reason in form.values(),'reason')
     else:
         check('Đã duyệt' in after.text or form.get(tt)=='DD','approval')
-        check(to_int(form.get('SODUYET['+key+']',''))==amount or
-              any(to_int(x)==amount for x in re.findall(r'(?<!\d)[0-9]+(?:[,.]\d{3})+(?!\d)',after.text)),
+        check(any(to_int(form.get(k,''))==amount for k in ('SODUYET['+key+']','approved_amount','so_tien_duyet')) or
+              any(to_int(x)==amount for x in re.findall(r'(?<!\d)[0-9]+(?:[\s,.]\d{3})*(?!\d)',after.text)),
               'approval amount')
 
 def commit_promo(key,row):

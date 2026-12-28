@@ -611,7 +611,7 @@ def bind_order(message,mail,notes,item,today):
     day=re.search(r'(?:Nhận lúc|Ngày nhận)\s*:?\s*(\d{4}-\d\d-\d\d|\d\d/\d\d/\d{4})',text,re.I)
     if day and parse_day(day[1])!=today:raise ValueError('Thư ngoài ngày xử lý')
     if re.search('chưa đặt hàng|chỉ hỏi giá|chỉ nhắc',text,re.I) and not re.search('báo tổng|tổng tiền|tổng cộng',text,re.I):
-        raise ValueError('Thư chỉ hỏi giá hoặc nhắc, bỏ yêu cầu này')
+        raise ValueError(f'Thư chỉ hỏi giá hoặc nhắc, bỏ yêu cầu này ({message})')
     number=re.sub(r'(?i)\.pdf$','',item.get('pdf') or '')
     appendix=item.get('appendix')
     attachments=[name.split(' ',1)[1] for name,value in notes.items() if name.startswith(message+' ')

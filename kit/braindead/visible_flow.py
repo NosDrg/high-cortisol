@@ -355,10 +355,37 @@ async def _ocr_view(s,view):
         s._last_ocr_err=type(exc).__name__+':'+str(exc)[:60]
     return []
 
+def _ocr_filter_point(rows,pdf_pt):
+    pt=_ocr_point(rows,r'cho duyet',x_min=700,y_min=90,y_max=280,rightmost=True)
+    if pt:return pt
+    # Handle tesseract --psm 11 splitting 'Chờ' and 'duyệt' into adjacent tokens on the same row.
+    tokens=[]
+    for row in rows or ():
+        try:
+            bx,by,text=row
+            if type(bx)==int and type(by)==int and 200<=bx<1280 and 90<=by<=280:
+                p=''.join(c for c in unicodedata.normalize('NFKD',str(text).replace('đ','d').replace('Đ','D')) if not unicodedata.combining(c)).lower()
+                tokens.append((bx,by,p))
+        except (ValueError,TypeError):pass
+    pairs=[]
+    for x1,y1,p1 in tokens:
+        if not re.search(r'\bcho\b',p1):continue
+        for x2,y2,p2 in tokens:
+            if abs(y2-y1)<=12 and 0<x2-x1<=90 and re.search(r'\bduyet\b',p2):
+                pairs.append([(x1+x2)//2,(y1+y2)//2])
+    distinct=lambda p:not pdf_pt or abs(p[0]-pdf_pt[0])>20 or abs(p[1]-pdf_pt[1])>20
+    right_pairs=[p for p in pairs if p[0]>=700]
+    if right_pairs:return max(right_pairs,key=lambda p:p[0])
+    fb=_ocr_point(rows,r'cho duyet',x_min=200,y_min=90,y_max=280,rightmost=True)
+    if fb and distinct(fb):return fb
+    left_pairs=[p for p in pairs if distinct(p)]
+    if left_pairs:return max(left_pairs,key=lambda p:p[0])
+    return None
+
 def _filter_active(s,v,rows=None,flt_pt=None):
     if green(v,974,180):return True
     centers=[]
-    if flt_pt and len(flt_pt)==2 and isinstance(flt_pt[0],int) and isinstance(flt_pt[1],int) and flt_pt[0]>=700:
+    if flt_pt and len(flt_pt)==2 and isinstance(flt_pt[0],int) and isinstance(flt_pt[1],int) and flt_pt[0]>=200:
         centers.append((flt_pt[0],flt_pt[1]))
     for row in (rows or getattr(s.env,'screen_rows',None) or getattr(s.wf,'rows',None) or ()):
         try:
@@ -382,16 +409,16 @@ async def credit(s,opening):
     if not rows and (getattr(s.wf,'remote',False) or open_img is not None):
         rows=await _ocr_view(s,open_img)
     pdf_pt=_ocr_point(rows,r'quy che|pdf',y_min=90,y_max=320) or [243,220]
-    flt_pt=_ocr_point(rows,r'cho duyet',x_min=700,y_min=90,y_max=280,rightmost=True) or [1110,178]
+    flt_pt=_ocr_filter_point(rows,pdf_pt) or [1110,178]
     pdf=await see(s,pdf_pt,['wait'],['view'],['scroll',700,480,4],['view'],['key','ctrl+1'],flt_pt,['wait'])
     if not _filter_active(s,s.wf.views[-1],rows,flt_pt):
         rows2=await _ocr_view(s,pdf[-1] if pdf else None)
-        flt2=_ocr_point(rows2,r'cho duyet',x_min=700,y_min=90,y_max=280,rightmost=True)
+        flt2=_ocr_filter_point(rows2,pdf_pt)
         if flt2 and flt2!=flt_pt:
             pdf[-1]=(await see(s,flt2,['wait']))[-1]
             rows=rows2
             flt_pt=flt2
-    top_labels=[f"{r[2][:18]}@{r[0]},{r[1]}" for r in (rows or ()) if len(r)>=3 and isinstance(r[1],int) and r[1]<=260][:6]
+    top_labels=[f"{r[2][:18]}@{r[0]},{r[1]}" for r in (rows or ()) if len(r)>=3 and isinstance(r[1],int) and 85<=r[1]<=280][:10]
     ocr_err=getattr(s,'_last_ocr_err','none')
     require(_filter_active(s,s.wf.views[-1],rows,flt_pt),f'Chưa lọc đơn chờ duyệt [rows={len(rows)}, pdf={pdf_pt}, flt={flt_pt}, top={top_labels}, err={ocr_err}]')
     scope=await s.pair('credit_scope','Đọc quy chế và danh sách đã lọc. Trả {"days":ngưỡng_quá_hạn_nghiêm_ngặt,"count":tổng_đơn_đang_chờ,"orders":[["DH-...","KH-...","YYYY-MM-DD HH:MM",tiền_đã_gồm_vận_chuyển]]}. Theo đúng thứ tự dòng, phải thấy tất cả. Chỉ khi ưu tiên NO_QUA_HAN rồi VUOT_HAN_MUC, quá hạn đúng ngưỡng và chạm hạn mức vẫn được, cộng dồn đơn duyệt theo giờ.',pdf,lambda x:credit_scope(x,today))

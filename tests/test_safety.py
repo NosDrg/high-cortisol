@@ -1007,3 +1007,51 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         wf_s.run=AsyncMock(return_value={"verified":[],"problem":{"where":"DN-6272","error":"ValueError","reason":"approval","line":15}})
         out_s=await wf_s.call("settle_requests",{"plan_json":json.dumps({"DN-6272":{"amount":5560000,"reason":None}}),"explanation":"ok"})
         self.assertIn("DN-6272 ValueError(approval)@15",out_s)
+
+    async def test_v224_non_spa_claim_amount_mail_id_and_credit_top_labels(self):
+        from braindead import shop, mailroom, visible_flow
+        # 1. Non-SPA commit_claim() accepts ungrouped 5560000, NBSP 5\xa0560\xa0000, and approved_amount field, while rejecting wrong amount
+        prog_src=shop._PROGRAM.split("\nfail={}",1)[0]
+        def run_commit_claim(after_text,after_html=""):
+            ns={"dept":"Phòng Kế toán","handles":{},"data":{"records":{}},"fail":{}}
+            p_before=N(url="/claim/DN-6272",text="DN-6272 Phòng Kế toán Chờ duyệt",
+                       forms=[{"method":"POST","fields":[("approved_amount","text")]}],html="")
+            p_after=N(url="/claim/DN-6272",text=after_text,forms=[],html=after_html)
+            fake_w=N(read=lambda url:p_after,submit=lambda *a,**kw:N(text="ok",forms=[]))
+            with patch.dict("sys.modules",{"bdweb":fake_w}):
+                exec(compile(prog_src,"shop_prog","exec"),ns)
+            ns["handles"]["DN-6272"]=p_before
+            ns["commit_claim"]("DN-6272",{"amount":5560000,"reason":None})
+        run_commit_claim("DN-6272 Đã duyệt 5560000 đ")
+        run_commit_claim("DN-6272 Đã duyệt 5\xa0560\xa0000 đ")
+        run_commit_claim("DN-6272 Đã duyệt",'<input name="approved_amount" value="5560000">')
+        with self.assertRaisesRegex(ValueError,"approval amount"):
+            run_commit_claim("DN-6272 Đã duyệt 1230000 đ")
+
+        # 2. mailroom.bind_order() includes offending mail ID (M-105) without relaxing inquiry filter
+        with self.assertRaisesRegex(ValueError,r"Thư chỉ hỏi giá hoặc nhắc, bỏ yêu cầu này \(M-105\)"):
+            mailroom.bind_order("M-105","Nhận lúc 12-08-2026\nNhờ bạn báo giá giúp, chưa đặt hàng ngay.",{},{},"2026-08-12")
+        # M-106 asking for total ('báo tổng') still passes
+        mailroom.bind_order("M-106","Nhận lúc 12-08-2026\nTạm hoãn, chỉ xin báo tổng giá dự kiến, chưa đặt hàng.",{},{},"2026-08-12")
+
+        # 3. visible_flow.credit() excludes browser chrome (y<85) from top_labels & prefers x>=700 over x<700
+        rows_mix=[[138,21,"Duyet cong no"],[297,64,"Notsecure erp"],[327,220,"Quy che PDF"],[340,200,"Cho duyet left"],[1080,178,"Cho duyet cong no"]]
+        self.assertEqual(visible_flow._ocr_filter_point(rows_mix,[327,220]),[1080,178])
+        rows_split=[[327,220,"Quy che PDF"],[960,178,"Cho"],[1010,180,"duyet"]]
+        self.assertEqual(visible_flow._ocr_filter_point(rows_split,[327,220]),[985,179])
+        env_c,d_c,p_c,g_c=setup("Hôm nay là ngày 10/05/2026")
+        env_c.screen_rows=rows_mix; env_c.screen_ocr=True
+        class BlankView:
+            def pixel(self,x,y):return (255,255,255)
+        s_c=N(env=env_c,wf=N(views=[BlankView()],rows=None,remote=False),script=AsyncMock(return_value=[]))
+        orig_see=visible_flow.see
+        try:
+            visible_flow.see=AsyncMock(return_value=[])
+            with self.assertRaises(ValueError) as cm:
+                await visible_flow.credit(s_c,[])
+            msg=str(cm.exception)
+            self.assertNotIn("Notsecure",msg)
+            self.assertNotIn("@21",msg)
+            self.assertIn("Cho duyet cong no@1080,178",msg)
+        finally:
+            visible_flow.see=orig_see
