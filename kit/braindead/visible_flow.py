@@ -307,32 +307,59 @@ def _ocr_point(rows,pattern,*,y_min=0,y_max=800):
         except (ValueError,TypeError):pass
     return None
 
-def _filter_active(s,v):
+async def _ocr_view(s,view):
+    """Run screen_reader.read_screen on a live data-URI screenshot when screen_rows is empty."""
+    url=(view or {}).get('image_url',{}).get('url','') if isinstance(view,dict) else ''
+    if not url.startswith('data:image/png;base64,'):return []
+    b64=url.split(',',1)[1]
+    from . import screen_reader
+    if not getattr(s.env,'screen_ocr',False):
+        s.env.screen_ocr=await screen_reader.setup(s.env)
+    if not getattr(s.env,'screen_ocr',False):return []
+    prog=(screen_reader._FUNCTIONS+
+          f"import base64,tempfile\nwith tempfile.NamedTemporaryFile(dir='/tmp',suffix='.png') as f:\n"
+          f"    f.write(base64.b64decode({b64!r}));f.flush()\n"
+          f"    try:print(json.dumps(read_screen(f.name),ensure_ascii=False))\n"
+          f"    except Exception:print('[]')\n")
+    try:
+        rows=await s.script(prog,seconds=20)
+        if isinstance(rows,list):
+            cleaned=[[x,y,t] for x,y,t in rows if isinstance(x,int) and isinstance(y,int) and 0<=x<1280 and 0<=y<800 and isinstance(t,str)]
+            if cleaned:s.env.screen_rows=cleaned
+            return cleaned
+    except (ValueError,TypeError,RuntimeError,OSError,TimeoutError):pass
+    return []
+
+def _filter_active(s,v,rows=None):
     if green(v,974,180):return True
-    for row in (getattr(s.env,'screen_rows',None) or getattr(s.wf,'rows',None) or ()):
+    for row in (rows or getattr(s.env,'screen_rows',None) or getattr(s.wf,'rows',None) or ()):
         try:
             bx,by,text=row
             plain=''.join(c for c in unicodedata.normalize('NFKD',str(text).replace('đ','d').replace('Đ','D')) if not unicodedata.combining(c)).lower()
-            if 'cho duyet' in plain and type(bx)==int and type(by)==int and 110<=by<=260:
+            if 'cho duyet' in plain and type(bx)==int and type(by)==int and 80<=by<=280:
                 for dx in range(-55,56,5):
                     for dy in range(-16,17,4):
                         x,y=bx+dx,by+dy
                         if 0<=x<1280 and 0<=y<800 and green(v,x,y):return True
         except (ValueError,TypeError):pass
-    return any(green(v,x,y) for y in (172,180,188,210,220) for x in range(860,1180,8))
+    return any(green(v,x,y) for y in (150,165,172,180,188,200,210,220) for x in range(840,1200,8))
 
 async def credit(s,opening):
     today=datetime.strptime(re.search(r'Hôm nay là ngày (\d\d/\d\d/\d{4})',s.env.task)[1],'%d/%m/%Y').date()
     rows=getattr(s.env,'screen_rows',None) or getattr(s.wf,'rows',None) or ()
-    pdf_pt=_ocr_point(rows,r'quy che|pdf',y_min=100,y_max=320) or [243,220]
-    flt_pt=_ocr_point(rows,r'cho duyet',y_min=110,y_max=260) or [1110,178]
-    pdf=await see(s,pdf_pt,['wait'],['view'],['scroll',700,480,4],['view'],['key','ctrl+1'],flt_pt)
-    if not _filter_active(s,s.wf.views[-1]):
-        rows2=getattr(s.env,'screen_rows',None) or getattr(s.wf,'rows',None) or ()
-        flt2=_ocr_point(rows2,r'cho duyet',y_min=110,y_max=260)
+    open_img=next((x for x in reversed(opening or ()) if isinstance(x,dict) and x.get('type')=='image_url'),None)
+    if not rows and open_img is not None:
+        rows=await _ocr_view(s,open_img)
+    pdf_pt=_ocr_point(rows,r'quy che|pdf',y_min=90,y_max=320) or [243,220]
+    flt_pt=_ocr_point(rows,r'cho duyet',y_min=90,y_max=280) or [1110,178]
+    pdf=await see(s,pdf_pt,['wait'],['view'],['scroll',700,480,4],['view'],['key','ctrl+1'],flt_pt,['wait'])
+    if not _filter_active(s,s.wf.views[-1],rows):
+        rows2=await _ocr_view(s,pdf[-1]) if pdf else ()
+        flt2=_ocr_point(rows2,r'cho duyet',y_min=90,y_max=280)
         if flt2 and flt2!=flt_pt:
-            pdf[-1]=(await see(s,flt2))[-1]
-    require(_filter_active(s,s.wf.views[-1]),'Chưa lọc đơn chờ duyệt')
+            pdf[-1]=(await see(s,flt2,['wait']))[-1]
+            rows=rows2
+    require(_filter_active(s,s.wf.views[-1],rows),'Chưa lọc đơn chờ duyệt')
     scope=await s.pair('credit_scope','Đọc quy chế và danh sách đã lọc. Trả {"days":ngưỡng_quá_hạn_nghiêm_ngặt,"count":tổng_đơn_đang_chờ,"orders":[["DH-...","KH-...","YYYY-MM-DD HH:MM",tiền_đã_gồm_vận_chuyển]]}. Theo đúng thứ tự dòng, phải thấy tất cả. Chỉ khi ưu tiên NO_QUA_HAN rồi VUOT_HAN_MUC, quá hạn đúng ngưỡng và chạm hạn mức vẫn được, cộng dồn đơn duyệt theo giờ.',pdf,lambda x:credit_scope(x,today))
     accounts={}
     details={}

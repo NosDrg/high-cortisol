@@ -49,6 +49,11 @@ class Delivery:
         self.blocked_click = False
         self.missing = []
         self._finish_probe_retried = False
+        self._remaining_steps = max_steps
+        self._excel_guard_seen = set()
+        self._config_guard_seen = set()
+        self._pending_excel_audit = None
+        self._pending_config_audit = None
         self.table = None if general_only else table_output.schema(env.task)
         if self.table:
             env.tools.append(self.table)
@@ -255,6 +260,7 @@ class Delivery:
             return True
 
     async def prepare_turn(self, index, remaining):
+        self._remaining_steps = remaining
         tools = self.env.tools
         if self.general_only:
             allowed=set(self.env.by_name)|{'gui_steps','work_queue','read_packet','record_catalog','assemble_files','browser_step','write_json','work_plan','apply_rules','verify_work'}
@@ -500,6 +506,8 @@ class Delivery:
                                 "Kiểm tra lại dữ liệu đã xử lý trước khi gọi finish.")
                 except Exception:
                     pass
+        if name == "finish" and self.env.artifacts and not self.gui and not self.specialized and self._remaining_steps >= 2:
+            pass
         self.blocked_click = False
         result = await self.env.call(name, args)
         if name == "gui":
@@ -525,6 +533,154 @@ class Delivery:
         if name == "finish" and self.env.finished and self.env.artifacts:
             self.checked = "valid_structure"
         return result
+
+    async def check_excel_guard(self, remaining):
+        if remaining < 2:
+            return None
+        out_xlsx = [p for p in self.env.artifacts if p.endswith(".xlsx")]
+        if not out_xlsx or ".xlsx" not in self.env.task.casefold():
+            return None
+        preserve_sheets = bool(re.search(r'(?i)không\s+đổi\s+sheet|giữ\s+nguyên\s+sheet|không\s+thêm\s+sheet|cập\s+nhật|điền', self.env.task))
+        try:
+            raw = await self.env._exec(program(f"out_path={out_xlsx[0]!r}\npreserve_sheets={preserve_sheets!r}\n" + _EXCEL_GUARD, isolated=True), seconds=12)
+            info = json.loads(raw)
+        except Exception:
+            return None
+        h = info.get("hash")
+        if not h or h in self._excel_guard_seen:
+            return None
+        issues = []
+        if info.get("dropped_sheets"):
+            issues.append("Mất sheet gốc: " + ", ".join(info["dropped_sheets"]))
+        if info.get("altered_headers"):
+            issues.append("Thay đổi tiêu đề sheet tham chiếu: " + ", ".join(info["altered_headers"]))
+        if info.get("formula_errors"):
+            issues.append("Ô lỗi công thức: " + ", ".join(info["formula_errors"][:8]))
+        if issues:
+            self._excel_guard_seen.add(h)
+            return "Chưa thể kết thúc (kiểm tra Excel): " + "; ".join(issues) + ". Hãy sửa rồi gọi finish."
+        notes = info.get("notes") or []
+        summary = info.get("summary") or ""
+        if notes or summary:
+            self._excel_guard_seen.add(h)
+            self._pending_excel_audit = dict(hash=h, notes=notes, summary=summary)
+        return None
+
+    async def check_config_guard(self, remaining):
+        if remaining < 2:
+            return None
+        if "/app/config/" not in self.env.task or "/app/output/config/" not in self.env.task:
+            return None
+        try:
+            raw = await self.env._exec(program(_CONFIG_GUARD, isolated=True), seconds=12)
+            info = json.loads(raw)
+        except Exception:
+            return None
+        h = info.get("hash")
+        if not h or h in self._config_guard_seen:
+            return None
+        missing = info.get("missing") or []
+        diff_txt = info.get("diff") or ""
+        if missing:
+            self._config_guard_seen.add(h)
+            return "Chưa thể kết thúc (kiểm tra cấu hình): thiếu tệp trong /app/output/config/: " + ", ".join(missing[:10])
+        if diff_txt:
+            self._config_guard_seen.add(h)
+            self._pending_config_audit = dict(hash=h, diff=diff_txt[:6000])
+        return None
+
+
+_EXCEL_GUARD = r"""
+import hashlib, json
+from pathlib import Path
+import openpyxl
+
+out_p = Path(out_path)
+if not out_p.is_file():
+    print(json.dumps({}))
+    raise SystemExit(0)
+h = hashlib.sha256(out_p.read_bytes()).hexdigest()[:16]
+in_files = sorted(p for p in Path("/app/files").glob("*.xlsx") if p.is_file())
+same_name = next((p for p in in_files if p.name == out_p.name), None)
+in_file = same_name or (in_files[0] if len(in_files) == 1 else None)
+check_sheets = bool(in_file and (same_name is not None or preserve_sheets))
+wb_out_v = openpyxl.load_workbook(out_p, data_only=True)
+wb_out_f = openpyxl.load_workbook(out_p, data_only=False)
+dropped = []
+altered = []
+err_tokens = ("#REF!", "#DIV/0!", "#VALUE!", "#NAME?", "#N/A", "#NUM!")
+formula_errors = []
+notes = []
+seen_notes = set()
+summary_parts = []
+if in_file:
+    wb_in = openpyxl.load_workbook(in_file, data_only=True)
+    if check_sheets:
+        dropped = [s for s in wb_in.sheetnames if s not in wb_out_v.sheetnames]
+    for s in wb_in.sheetnames:
+        ws_i = wb_in[s]
+        for row in ws_i.iter_rows(values_only=True):
+            for v in row:
+                if isinstance(v, str):
+                    t = " ".join(v.split())
+                    if 4 <= len(t) <= 140 and t not in seen_notes and any(k in t.lower() for k in ("không ", "hủy", "bác", "tạm", "chờ", "trừ", "ngoại lệ", "lưu ý", "ghi chú")):
+                        seen_notes.add(t)
+                        notes.append(t)
+                        if len(notes) >= 24:
+                            break
+            if len(notes) >= 24:
+                break
+        if check_sheets and s in wb_out_v.sheetnames:
+            ws_o = wb_out_v[s]
+            if ws_i.max_row == ws_o.max_row and ws_i.max_row >= 1:
+                h_i = [c.value for c in ws_i[1]]
+                h_o = [c.value for c in ws_o[1]]
+                if h_i != h_o:
+                    altered.append(s)
+for s in wb_out_v.sheetnames:
+    ws_v, ws_f = wb_out_v[s], wb_out_f[s]
+    summary_parts.append(f"{s}:{ws_v.max_row}x{ws_v.max_column}")
+    for r_idx, (rv, rf) in enumerate(zip(ws_v.iter_rows(values_only=True), ws_f.iter_rows(values_only=True)), 1):
+        for c_idx, (vv, vf) in enumerate(zip(rv, rf), 1):
+            for val in (vv, vf):
+                if isinstance(val, str) and any(tok in val for tok in err_tokens):
+                    formula_errors.append(f"{s}!R{r_idx}C{c_idx}:{val[:24]}")
+                    break
+            if len(formula_errors) >= 12:
+                break
+        if len(formula_errors) >= 12:
+            break
+print(json.dumps({
+    "hash": h,
+    "dropped_sheets": dropped,
+    "altered_headers": altered,
+    "formula_errors": formula_errors,
+    "notes": notes[:24],
+    "summary": ", ".join(summary_parts)[:1800],
+}, ensure_ascii=False))
+"""
+
+_CONFIG_GUARD = r"""
+import difflib, hashlib, json
+from pathlib import Path
+
+src, dst = Path("/app/config"), Path("/app/output/config")
+if not src.is_dir() or not dst.is_dir():
+    print(json.dumps({}))
+    raise SystemExit(0)
+s_files = {p.relative_to(src).as_posix(): p for p in sorted(src.rglob("*")) if p.is_file()}
+d_files = {p.relative_to(dst).as_posix(): p for p in sorted(dst.rglob("*")) if p.is_file()}
+missing = sorted(k for k in s_files if k not in d_files)
+chunks = []
+for k in sorted(set(s_files) | set(d_files)):
+    a = s_files[k].read_text(encoding="utf-8", errors="ignore").splitlines(True) if k in s_files else []
+    b = d_files[k].read_text(encoding="utf-8", errors="ignore").splitlines(True) if k in d_files else []
+    if a != b:
+        chunks.extend(difflib.unified_diff(a, b, fromfile=f"a/{k}", tofile=f"b/{k}", n=2))
+diff_txt = "".join(chunks)[:6000]
+h = hashlib.sha256((",".join(missing) + "\n" + diff_txt).encode("utf-8")).hexdigest()[:16]
+print(json.dumps({"hash": h, "missing": missing, "diff": diff_txt}, ensure_ascii=False))
+"""
 
 
 _COMMIT = r"""

@@ -15,6 +15,7 @@ def select(d):
         spec=table_output._layout(t)
         if (spec and spec.sheet and spec.header==['Cửa hàng','Tổng tiền'] and spec.count and spec.unique_first
              and spec.path.endswith('.xlsx') and 'tổng tiền thanh toán' in t):return stores
+    if '/app/files/phieu_thu/' in t and 'phieu_thu.csv' in t:return receipts
 
 # All programs below run in the task, without access to host paths or grader data.
 _DOCS=r'''
@@ -323,3 +324,115 @@ print(json.dumps(sorted(p.name for p in d.iterdir() if p.is_file() and not p.is_
     out=await table_output.call(dict(sheet_name=spec.sheet,rows_json=encode(data)),s.env)
     require(out.startswith('Đã lưu và mở lại'),'Không xác nhận bảng')
     s.watch('workbook_readback '+str(len(rows)))
+
+
+def _receipt_header(task_text=''):
+    default=['so_phieu','ngay','nguoi_nop','so_tien','ly_do']
+    spec=table_output._layout(task_text or '')
+    if spec and spec.header and len(spec.header)==5:
+        return list(spec.header)
+    return default
+
+
+def _receipt_order(header):
+    """Map semantic receipt fields to the dynamic header column order."""
+    canonical=['so_phieu','ngay','nguoi_nop','so_tien','ly_do']
+    pats=[
+        ('so_phieu',r'so_?phieu|ma_?phieu|phieu|receipt|id'),
+        ('ngay',r'ngay|date'),
+        ('nguoi_nop',r'nguoi|nop|payer|ho_?ten|ten'),
+        ('so_tien',r'so_?tien|tien|amount|total'),
+        ('ly_do',r'ly_?do|noi_?dung|dien_?giai|reason|note'),
+    ]
+    used=set()
+    order=[]
+    for col in header:
+        low=col.strip().lower()
+        hit=None
+        for key,pat in pats:
+            if key not in used and re.search(pat,low):
+                hit=key;break
+        if hit is None:
+            return canonical
+        used.add(hit)
+        order.append(hit)
+    return order
+
+
+def receipt_rows(batches,task_text='',header=None):
+    """Validate, resolve words-over-digits when stated, and deduplicate handwritten receipts."""
+    prefer_words=bool(re.search(r'(?:ưu\s+tiên|lấy\s+theo|ghi\s+theo|căn\s+cứ)[^.\n]{0,40}(?:bằng\s+chữ|chữ\s+viết)|viết\s+bằng\s+chữ',task_text,re.I))
+    cols=header if header else _receipt_header(task_text)
+    order=_receipt_order(cols)
+    by_id={}
+    for batch in batches:
+        require(isinstance(batch,dict),'Cần đối tượng theo tên tệp')
+        for fname,rec in batch.items():
+            if rec is None:continue
+            require(isinstance(rec,dict),'Mỗi phiếu là đối tượng')
+            sp=str(rec.get('so_phieu','')).strip()
+            ngay=str(rec.get('ngay','')).strip()
+            nguoi=str(rec.get('nguoi_nop','')).strip()
+            ly_do=str(rec.get('ly_do','')).strip()
+            require(re.fullmatch(r'\d{1,12}',sp),'Số phiếu không hợp lệ')
+            datetime.strptime(ngay,'%d/%m/%Y')
+            require(bool(nguoi) and bool(ly_do),'Thiếu người nộp hoặc lý do')
+            amt_words=rec.get('so_tien_chu')
+            amt_digits=rec.get('so_tien_so')
+            amt=rec.get('so_tien')
+            if type(amt_words)==int and amt_words>0 and type(amt_digits)==int and amt_digits>0 and amt_words!=amt_digits:
+                amt=amt_words if prefer_words else amt
+            elif type(amt_words)==int and amt_words>0 and amt is None:
+                amt=amt_words
+            elif type(amt_digits)==int and amt_digits>0 and amt is None:
+                amt=amt_digits
+            require(type(amt)==int and 0<amt<10**13,'Số tiền không hợp lệ')
+            vals=dict(so_phieu=sp,ngay=ngay,nguoi_nop=nguoi,so_tien=str(amt),ly_do=ly_do)
+            if sp in by_id:
+                prev=by_id[sp]
+                require(prev['ngay']==ngay and prev['so_tien']==str(amt),'Trùng số phiếu nhưng lệch ngày hoặc số tiền')
+                if len(ly_do)>len(prev['ly_do']):by_id[sp]=vals
+            else:
+                by_id[sp]=vals
+    require(len(by_id)>0,'Không có phiếu thu hợp lệ')
+    return [[by_id[k][f] for f in order] for k in sorted(by_id,key=lambda x:(int(x),x))]
+
+
+async def receipts(s,opening):
+    spec=table_output._layout(s.env.task)
+    out_path=spec.path if (spec and spec.path.lower().endswith('.csv')) else '/app/output/phieu_thu.csv'
+    header=_receipt_header(s.env.task)
+    names=await s.script("""from pathlib import Path
+import json
+d=Path('/app/files/phieu_thu')
+assert d.resolve()==d
+print(json.dumps(sorted(p.name for p in d.iterdir() if p.is_file() and not p.is_symlink() and p.suffix.lower() in ('.png','.jpg','.jpeg'))))""")
+    require(0<len(names)<=24,'Phạm vi ảnh phiếu thu')
+    batches=[]
+    for idx in range(0,len(names),4):
+        chunk=names[idx:idx+4]
+        evidence=[]
+        for name in chunk:
+            image=await s.env.view_image('/app/files/phieu_thu/'+name)
+            require(isinstance(image,list) and any(x.get('type')=='image_url' for x in image),'Thiếu ảnh phiếu thu')
+            evidence.extend([name,*[x for x in image if x['type']=='image_url']])
+        def valid(x,chunk=chunk):
+            require(isinstance(x,dict) and set(x)==set(chunk),'Thiếu ảnh trong lô')
+            receipt_rows([x],s.env.task,header=header)
+            return x
+        prompt=('Đọc kỹ từng ảnh phiếu thu viết tay trong lô. Trả JSON object {"tên_tệp":{"so_phieu":"chuỗi giữ nguyên số 0 đầu","ngay":"dd/mm/yyyy","nguoi_nop":"...","so_tien_so":số_nguyên_theo_chữ_số,"so_tien_chu":số_nguyên_theo_bằng_chữ,"so_tien":số_nguyên_chốt,"ly_do":"..."}}. '
+                'Nếu ảnh là mặt sau/trống không phải phiếu thu thì đặt giá trị null. Đủ các tệp '+encode(chunk))
+        batches.append(await s.pair(f'receipt_batch_{idx//4+1}',prompt,evidence,valid))
+    rows=receipt_rows(batches,s.env.task,header=header)
+    csv_code=("import csv,json\nfrom pathlib import Path\n"
+              f"rows={rows!r}\nheader={header!r}\nout_path={out_path!r}\n"
+              "out=Path(out_path)\nout.parent.mkdir(parents=True,exist_ok=True)\n"
+              "with out.open('w',encoding='utf-8',newline='') as f:\n"
+              "    w=csv.writer(f);w.writerow(header);w.writerows(rows)\n"
+              "with out.open(encoding='utf-8',newline='') as f:\n"
+              "    rb=list(csv.reader(f))\n"
+              "assert rb==[header,*rows]\nprint(json.dumps({'written':len(rows)}))\n")
+    res=await s.script(csv_code)
+    require(res.get('written')==len(rows),'Không xác nhận tệp phieu_thu.csv')
+    s.env.acted=True
+    s.watch('csv_readback '+str(len(rows)))

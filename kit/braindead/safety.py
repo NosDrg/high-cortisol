@@ -224,6 +224,23 @@ class Gate:
         if fn in ("shell","python","browser_step","document","read_packet","gui","work_queue","review_mail") and snippet:
             self.recent.append(snippet)
 
+    def format_artifact_audit(self,kind,payload):
+        if kind=='excel':
+            notes=payload.get('notes') or []
+            summary=str(payload.get('summary') or '')[:1800]
+            neg=[n for n in notes if any(k in n.lower() for k in ('không phải','không hủy','bị bác','tạm','chờ chốt','ngoại lệ'))]
+            if not neg:return None
+            return ('Kiểm tra ngữ nghĩa 1 lần trước finish: đối chiếu các ghi chú/trạng thái phủ định trong sổ gốc '
+                    f'({"; ".join(neg[:10])[:1200]}) với tóm tắt đầu ra ({summary}). '
+                    'Xác nhận đúng quy tắc ranh giới/0-dòng rồi gọi finish.')
+        if kind=='config':
+            diff_txt=str(payload.get('diff') or '')[:6000]
+            if not diff_txt.strip():return None
+            has_pol=bool(self.policies or self.sources)
+            pol_note='Đối chiếu diff với tài liệu quy chế/ủy quyền đã đọc.' if has_pol else 'Không có ảnh quy chế riêng; chỉ kiểm tra diff khớp công thức/đồng bộ trong đề, không từ chối mù vì thiếu ảnh.'
+            return f'Kiểm tra diff cấu hình 1 lần trước finish ({pol_note}):\n{diff_txt}\nXác nhận đúng công thức (vd. pool-size/env parity) rồi gọi finish.'
+        return None
+
     def evidence_for(self,fn):
         wf=self.d.workflow
         if fn=='confirm_stock':
@@ -573,11 +590,13 @@ class Gate:
             from .queue_ui import validate
             remote=getattr(self.d.workflow,'remote',getattr(getattr(self.d,'screen_queue',None),'remote',False))
             try:validate(json.loads(args['steps_json']),remote)
-            except (KeyError,TypeError,ValueError,RecursionError,IndexError):
+            except (KeyError,TypeError,ValueError,RecursionError,IndexError) as exc:
                 self.stats['invalid_ui_blocked']=self.stats.get('invalid_ui_blocked',0)+1
+                if isinstance(exc,ValueError) and str(exc).startswith('Tọa độ click không hợp lệ'):
+                    return str(exc)
                 return ("Chưa thực hiện. Chuỗi bấm hoặc phím không hợp lệ, không gửi lặp. "
                         "Dùng [x,y] và [\"view\"]. Không dùng thanh địa chỉ, không tự nhập URL, không nhấn F5. "
-                        +("Vùng trang y=87..689. Dùng ctrl+1, Home và liên kết Danh sách trên trang." if remote else
+                        +("Vùng trang y=87..689. Dùng ctrl+1, ctrl+2, ctrl+Tab, Home và liên kết Danh sách trên trang." if remote else
                           "Dùng tâm nút thấy trên hình 1280x800. Dùng Tab, Down, Enter hoặc space với đúng tiêu điểm."))
         if fn=='review_mail' and getattr(self.d.workflow,'kind',None)=='orders':
             from .report_shape import strict_json
@@ -591,6 +610,21 @@ class Gate:
             if getattr(planner,'failed_values',None):return "Chưa thể dừng. Còn trường chưa xác minh."
             issue=await self.completion_problem()
             if issue:return "Chưa thể dừng. "+issue
+            if self.d.env.artifacts and not self.d.gui and not self.d.specialized and getattr(self.d,'_remaining_steps',0)>=2:
+                excel_msg=await self.d.check_excel_guard(self.d._remaining_steps)
+                if excel_msg:return excel_msg
+                cfg_msg=await self.d.check_config_guard(self.d._remaining_steps)
+                if cfg_msg:return cfg_msg
+            if getattr(self.d,'_pending_excel_audit',None):
+                payload=self.d._pending_excel_audit
+                self.d._pending_excel_audit=None
+                msg=self.format_artifact_audit('excel',payload)
+                if msg:return msg
+            if getattr(self.d,'_pending_config_audit',None):
+                payload=self.d._pending_config_audit
+                self.d._pending_config_audit=None
+                msg=self.format_artifact_audit('config',payload)
+                if msg:return msg
         if fn=='write_json' and book and book.scope:
             from .report_shape import strict_json
             try:scope_error=book.compare(strict_json(args['json_text']))

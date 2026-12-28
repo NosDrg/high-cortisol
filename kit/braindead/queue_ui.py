@@ -32,6 +32,8 @@ def validate(steps,remote):
         if step==["screenshot"]:step=["view"]
         if len(step)==2 and type(step[0])==type(step[1])==int:
             x,y=step
+            if remote and 0<=x<1280 and 0<=y<87:
+                raise ValueError('Tọa độ click không hợp lệ: không click được thanh tab/trình duyệt (y < 87). Để chuyển tab hãy dùng phím tắt hợp lệ (vd. ["key","ctrl+1"], ["key","ctrl+2"], ["key","ctrl+Tab"]) và chỉ click nội dung trong vùng 87 <= y < 690.')
             if not (0<=x<1280 and (87<=y<690 if remote else 0<=y<800)):raise ValueError()
             item=dict(type="click",x=x,y=y)
         elif len(step)==4 and step[0]=="scroll":
@@ -425,5 +427,7 @@ class Workflow:
                     self.cash_photos=dict(zip(inventory,pics))
                     result.insert(0,label("Thứ tự dự kiến "+str(inventory)+". Xác minh tiêu đề và mã thực trên từng ảnh trước khi quyết định."))
             return result
-        except (TypeError,ValueError,KeyError,IndexError,RuntimeError,TimeoutError,OSError):
+        except (TypeError,ValueError,KeyError,IndexError,RuntimeError,TimeoutError,OSError) as exc:
+            if isinstance(exc,ValueError) and str(exc).startswith('Tọa độ click không hợp lệ'):
+                return str(exc)
             return 'Sai cú pháp hoặc chưa có ảnh. Bấm bằng [[100,200],["view"]] với x=0..1279 và y=87..689 trên desktop từ xa. Chuyển tab bằng ["key","ctrl+2"] hoặc ["key","ctrl+1"], không bấm ngoài trang. Chỉ dùng tọa độ thực của ảnh, dùng [[\"view\"]] trước để xem màn hình, không lặp thao tác.'

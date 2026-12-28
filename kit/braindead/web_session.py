@@ -568,10 +568,33 @@ def table(page, menu, filters=None):
                 return a.length && a.every(r=>r.innerText.includes('('+v+')'));}""",arg=str(value),timeout=6000)
     more = page.get_by_role("button", name=re.compile(r"^Tải thêm(?:\s+\d+)?$", re.I))
     for _ in range(120):
-        if not more.count():
+        cnt = more.count()
+        if not cnt:
             break
+        if cnt == 1:
+            if not more.count():
+                break
+            btn = more
+        else:
+            btn = None
+            for idx in range(cnt):
+                cand = more.nth(idx)
+                try:
+                    if cand.is_visible() and cand.is_enabled():
+                        btn = cand
+                        break
+                except Exception:
+                    continue
+            if btn is None:
+                break
         n = page.locator("main table tbody tr:visible").count()
-        _one(more, "nút Tải thêm").click()
+        try:
+            btn.click()
+        except Exception:
+            rem = more.count()
+            if not rem or not any(more.nth(i).is_visible() for i in range(rem)):
+                break
+            raise
         page.wait_for_function(
             "n => [...document.querySelectorAll('main table tbody tr')].filter(r=>r.getClientRects().length).length > n",
             arg=n, timeout=6500)
@@ -1092,9 +1115,12 @@ with browser(read_only=not commit) as p:
                     all_links=p.locator("a:visible,button:visible").evaluate_all("els=>Array.from(new Set(els.map(e=>e.innerText.trim()).filter(Boolean))).slice(0,20)")
                     nav=[t for t in all_links if re.search(r'(?i)trang|sau|tiếp|next|^\d+$',t)][:8]
                     codes=[t for t in all_links if re.fullmatch(r'[A-Z]{2,5}-\d{3,}',t)][:4]
+                    detail_hint=(' Đang ở trang chi tiết; cần chèn bước quay lại danh sách (vd. ["menu", "..."]) trước khi bấm mã hồ sơ tiếp theo.'
+                                 if re.fullmatch(r'[A-Z]{2,5}-\d{3,}',str(value).strip()) and not codes else '')
                     raise ValueError("Không thấy liên kết duy nhất"+
                                      (f". Liên kết trên trang: {all_links}" if all_links else "")+
                                      (f". Trang hiện tại đã có mã hồ sơ (vd. {', '.join(codes)}); không cần bấm tên menu con nữa, hãy bấm thẳng mã hồ sơ hoặc lọc GET" if codes else "")+
+                                     detail_hint+
                                      (f". Phân trang: {nav}" if nav else ""))
                 loc.click()
             p.wait_for_timeout(720 if action!="submit" else 1200)
@@ -1165,9 +1191,12 @@ for op in steps:
             get_f=[k for f in p.forms if f['method']=='GET' for k,t in f['fields'] if t not in ('hidden','submit','button')][:8]
             all_links=list(dict.fromkeys(t.strip() for t,_ in p.links if t.strip()))[:20]
             codes=[t for t in all_links if re.fullmatch(r'[A-Z]{2,5}-\d{3,}',t)][:4]
+            detail_hint=(' Đang ở trang chi tiết; cần chèn bước quay lại danh sách (vd. ["menu", "..."]) trước khi bấm mã hồ sơ tiếp theo.'
+                         if op[0]=='click' and p.url!=list_url and re.fullmatch(r'[A-Z]{2,5}-\d{3,}',op[1].strip()) and not codes else '')
             raise ValueError('Không thấy liên kết duy nhất, kiểm tra menu và mã.'+
                              (f' Liên kết trên trang: {all_links}.' if all_links else '')+
                              (f" Trang hiện tại đã có mã hồ sơ (vd. {', '.join(codes)}); không cần bấm tên menu con nữa, hãy bấm thẳng mã hồ sơ hoặc lọc GET." if codes else '')+
+                             detail_hint+
                              (f' Phân trang: {nav}.' if nav else '')+(f' Ô lọc GET: {get_f}.' if get_f else ''))
         p=w.read(next(iter(targets)))
         if op[0]=='menu':list_url=p.url

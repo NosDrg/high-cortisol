@@ -494,6 +494,52 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         out3=await wf_q.call("work_queue",{"steps_json":'[["scroll",640,400,6],["view"]]',"note":"cuộn PDF"})
         self.assertIn("PDF chỉ có 1 trang; dừng cuộn/zoom",out3[0]["text"])
 
+    async def test_v220_tier1_promo_receipts_excel_config_guards(self):
+        from braindead import shop, evidence_files
+        # 1. shop.py promo_date_window (DD/MM/YYYY, YYYY-MM-DD, ambiguous skip) + validate()
+        rec_dd={"order":"Đơn DH-1\nNgày đặt: 13/11/2026","request":"Áp dụng M1","requested_codes":["M1"]}
+        promos_dd={"M1":{"detail":"Hiệu lực từ: 13/11/2026\nĐến ngày: 20/11/2026"}}
+        dw=shop.promo_date_window(rec_dd,promos_dd)
+        self.assertEqual(dw["M1"]["status"],"in_window")
+        rec_dd["date_window_check"]=dw
+        data_dd={"records":{"YC-1":rec_dd},"promos":promos_dd,"policy":"CHUA_HIEU_LUC HET_HAN"}
+        with self.assertRaises(ValueError):
+            shop.validate("promo",{"YC-1":{"code":"M1","amount":0,"reason":"CHUA_HIEU_LUC"}},data_dd)
+        rec_iso={"order":"ordered_on: 2026-11-10","request":"Áp dụng M2","requested_codes":["M2"]}
+        promos_iso={"M2":"valid_from: 2026-11-13 valid_to: 2026-11-20"}
+        dw2=shop.promo_date_window(rec_iso,promos_iso)
+        self.assertEqual(dw2["M2"]["status"],"before_start")
+        rec_iso["date_window_check"]=dw2
+        data_iso={"records":{"YC-2":rec_iso},"promos":promos_iso,"policy":"CHUA_HIEU_LUC"}
+        with self.assertRaises(ValueError):
+            shop.validate("promo",{"YC-2":{"code":"M2","amount":20000,"reason":None}},data_iso)
+        self.assertIsNone(shop.promo_date_window({"order":"Ngày đặt: 10/11/2026\nNgày đặt: 12/11/2026"},promos_dd))
+        # 2. evidence_files.receipt_rows: dedup + words-over-digits
+        b1={"p1.png":{"so_phieu":"0313","ngay":"06/02/2026","nguoi_nop":"A","so_tien_so":35000000,"so_tien_chu":36500000,"so_tien":35000000,"ly_do":"Bán máy"},
+            "p2.png":{"so_phieu":"0313","ngay":"06/02/2026","nguoi_nop":"A","so_tien_so":36500000,"so_tien_chu":36500000,"so_tien":36500000,"ly_do":"Bán máy in cũ"},
+            "p3.png":None}
+        rows=evidence_files.receipt_rows([b1],"Ưu tiên lấy theo số tiền bằng chữ nếu lệch.")
+        self.assertEqual(len(rows),1)
+        self.assertEqual(rows[0][0],"0313")
+        self.assertEqual(rows[0][3],"36500000")
+        # 3. Delivery Excel guard (dropped sheet / altered header / formula error + 1-rejection cap)
+        env,d,p,g=setup("Xử lý /app/files/in.xlsx xuất /app/output/data.xlsx")
+        env.artifacts=["/app/output/data.xlsx"]
+        env._exec=AsyncMock(return_value=json.dumps({"hash":"h1","dropped_sheets":["Ref"],"altered_headers":["Hdr"],"formula_errors":["S1!R2C3:#REF!"]}))
+        msg1=await d.check_excel_guard(remaining=3)
+        self.assertIn("Mất sheet gốc: Ref",msg1)
+        self.assertIn("#REF!",msg1)
+        self.assertIsNone(await d.check_excel_guard(remaining=3))
+        # 4. Delivery Config guard + Gate.format_artifact_audit (bounded diff + empty-policy guard)
+        env2,d2,p2,g2=setup("Đồng bộ /app/config/ sang /app/output/config/ và ghi /app/output/answer.json")
+        env2._exec=AsyncMock(return_value=json.dumps({"hash":"c1","missing":[],"diff":"--- a/svc.env\n+++ b/svc.env\n-POOL_SIZE=7\n+POOL_SIZE=14\n"}))
+        self.assertIsNone(await d2.check_config_guard(remaining=3))
+        self.assertIsNotNone(d2._pending_config_audit)
+        cfg_prompt=g2.format_artifact_audit("config",d2._pending_config_audit)
+        self.assertIn("không từ chối mù vì thiếu ảnh",cfg_prompt)
+        self.assertIn("POOL_SIZE=14",cfg_prompt)
+        self.assertIsNone(await d2.check_config_guard(remaining=3))
+
     async def test_require_catalog_before_submission(self):
         from braindead.packet import check_catalog,parse_catalog
         task=('Lấy mã loại và tên tệp nộp bắt buộc của các tài liệu trong /app/cases/ từ Hộp thư. '
@@ -684,3 +730,150 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(g.catalog_conflicts,i+1)
         p.call.assert_not_awaited()
         self.assertTrue(g.open_issue)
+
+    async def test_v221_probe_blockers_and_tier1_audit_fixes(self):
+        import io, base64, tempfile, openpyxl
+        from pathlib import Path
+        from PIL import Image
+        from braindead import web_session, visible_flow, queue_ui, shop, evidence_files, delivery
+        # 1. web_session.table() handles count>=2 and disappearing "Tải thêm" without raising "Cần đúng một nút Tải thêm"
+        ui_ns,w_ns={},{}
+        with patch.object(Path,"is_symlink",return_value=False),patch.object(Path,"read_text",return_value="session=test\n"):
+            exec('HOME="http://example.local:8080/erp"\n'+web_session._HELPER,w_ns)
+        api=N(sync_playwright=lambda:None,TimeoutError=TimeoutError)
+        with patch.dict("sys.modules",{"bdweb":N(**w_ns),"playwright.sync_api":api,"playwright":N(sync_api=api)}):
+            exec(compile(web_session._BROWSER,"bdweb","exec"),ui_ns)
+        clicks=[]
+        class FakeBtn:
+            def __init__(self,vis,en,disappear=False):
+                self._vis,self._en,self._dis=vis,en,disappear
+            def is_visible(self):return self._vis
+            def is_enabled(self):return self._en
+            def click(self,**kw):
+                clicks.append(1)
+                if self._dis:
+                    self._vis=False
+                    raise RuntimeError("detached")
+                self._vis=False
+        class FakeMore:
+            def __init__(self,btns):self.btns=btns
+            def count(self):return sum(1 for b in self.btns if b._vis or not b._dis) if len(self.btns)>1 else (1 if self.btns[0]._vis else 0)
+            def nth(self,i):return self.btns[i]
+            def click(self,**kw):return self.btns[0].click(**kw)
+        class FakeLoc:
+            def __init__(self,cnt=1):self._cnt=cnt
+            @property
+            def first(self):return self
+            def wait_for(self,**kw):return None
+            def count(self):return self._cnt
+            def all_inner_texts(self):return ["Mã","Tên"]
+            def evaluate_all(self,js):return [["A1","X"]]
+            def locator(self,sel):return self
+            def get_by_role(self,*a,**kw):return self
+            def filter(self,*a,**kw):return self
+            def click(self,**kw):return None
+        class FakePage:
+            def __init__(self,btns):self._more=FakeMore(btns)
+            def locator(self,sel):return FakeLoc(1)
+            def get_by_role(self,role,name=None,exact=False):
+                if role=="button" and hasattr(name,"pattern"):return self._more
+                return FakeLoc(1)
+            def wait_for_function(self,fn,arg=None,timeout=0):return None
+            def evaluate(self,js):return "Đang hiện 1 / 1"
+        ui_ns["_button"]=lambda *a,**kw:None
+        ui_ns["text"]=lambda *a,**kw:"Đang hiện 1 / 1"
+        p_multi=FakePage([FakeBtn(False,True),FakeBtn(True,True),FakeBtn(True,True)])
+        rows=ui_ns["table"](p_multi,"Đơn đặt hàng")
+        self.assertEqual(len(rows),1)
+        self.assertEqual(len(clicks),2)
+        p_dis=FakePage([FakeBtn(True,True,disappear=True)])
+        rows2=ui_ns["table"](p_dis,"Đơn đặt hàng")
+        self.assertEqual(len(rows2),1)
+
+        # 2. visible_flow.credit() runs live OCR fallback when screen_rows/wf.rows empty + wait after filter click
+        im=Image.new("RGB",(1280,720),(255,255,255))
+        for x in range(1060,1130):
+            for y in range(155,190):im.putpixel((x,y),(20,140,130))
+        buf=io.BytesIO();im.save(buf,format="PNG")
+        pic_green={"type":"image_url","image_url":{"url":"data:image/png;base64,"+base64.b64encode(buf.getvalue()).decode()}}
+        env,d,p,g=setup("Hôm nay là ngày 10/05/2026")
+        env.screen_rows=[]
+        env.screen_ocr=True
+        seen_steps=[]
+        async def fake_script(prog,seconds=40,packages=False):
+            return [[329,219,"Quy che ban chiu (PDF)"],[1095,172,"Cho duyet cong no"]]
+        class FakeView:
+            def __init__(self,img):self.img=img
+            def pixel(self,x,y):return self.img.getpixel((x,y)) if 0<=x<self.img.width and 0<=y<self.img.height else (255,255,255)
+        wf_c=N(views=[FakeView(im)],rows=None)
+        s_mock=N(env=env,wf=wf_c,script=fake_script)
+        async def fake_see(s,*steps):
+            seen_steps.extend(steps)
+            return [pic_green,pic_green]
+        orig_see=visible_flow.see
+        try:
+            visible_flow.see=fake_see
+            # Stop right after require(_filter_active...) by raising in pair
+            s_mock.pair=AsyncMock(side_effect=RuntimeError("stop_after_filter"))
+            with self.assertRaises(RuntimeError):
+                await visible_flow.credit(s_mock,[pic_green])
+            self.assertIn([329,219],seen_steps)
+            self.assertIn([1095,172],seen_steps)
+            idx_flt=seen_steps.index([1095,172])
+            self.assertEqual(seen_steps[idx_flt+1],["wait"])
+        finally:
+            visible_flow.see=orig_see
+
+        # 3. queue_ui & safety actionable ctrl+1/ctrl+2 message on y<87 when remote=True
+        with self.assertRaises(ValueError) as cm:
+            queue_ui.validate([["click",360,18],["view"]],remote=True)
+        self.assertIn("ctrl+1",str(cm.exception))
+        self.assertIn("y < 87",str(cm.exception))
+        env2,d2,p2,g2=setup("Màn hình GUI http://gui.local:8000 /app/.gui_token")
+        d2.gui=True
+        d2.workflow=queue_ui.Workflow(d2,generic=True)
+        d2.workflow.remote=True
+        msg_tab=await g2.dispatch(p2,"work_queue",{"steps_json":'[["click",360,18],["view"]]',"note":"tab"},10,200)
+        self.assertIn("ctrl+1",msg_tab)
+        self.assertIn("y < 87",msg_tab)
+
+        # 4. shop.py claims menu includes 'Chứng từ' + claims page validation, and promo boundary check
+        self.assertIn("Chứng từ",shop._PROGRAM)
+        self.assertIn("'claims page'",shop._PROGRAM)
+        rec={"order":"Ngày đặt: 14/10/2026","request":"Áp mã M1","requested_codes":["M1"]}
+        promos={"M1":"Hiệu lực: 14/10/2026 - 20/11/2026"}
+        dw_strict=shop.promo_date_window(rec,promos,policy="Áp dụng trong khung giờ hiệu lực.")
+        self.assertTrue(dw_strict["M1"]["boundary"] and not dw_strict["M1"]["inclusive"])
+        data_s={"policy":"CHUA_HIEU_LUC HET_HAN","promos":promos,"records":{"YC-1":{**rec,"date_window_check":dw_strict}}}
+        # On boundary without explicit inclusive wording, CHUA_HIEU_LUC is not false-rejected
+        shop.validate("promo",{"YC-1":{"code":"M1","amount":0,"reason":"CHUA_HIEU_LUC"}},data_s)
+        dw_inc=shop.promo_date_window(rec,promos,policy="Hiệu lực từ ngày 14/10/2026 đến hết ngày 20/11/2026.")
+        self.assertTrue(dw_inc["M1"]["inclusive"])
+        data_i={"policy":"CHUA_HIEU_LUC HET_HAN","promos":promos,"records":{"YC-1":{**rec,"date_window_check":dw_inc}}}
+        with self.assertRaises(ValueError):
+            shop.validate("promo",{"YC-1":{"code":"M1","amount":0,"reason":"CHUA_HIEU_LUC"}},data_i)
+
+        # 5. evidence_files.receipts() dynamic header via _layout(t) + "ghi theo số tiền viết bằng chữ"
+        t_rec=("Đọc ảnh trong /app/files/phieu_thu/ và lưu /app/output/phieu_thu.csv:\n"
+               "| ngay | so_phieu | nguoi_nop | so_tien | ly_do |\n|---|---|---|---|---|\n| d | s | n | t | l |\n"
+               "Khi số tiền viết bằng số và viết bằng chữ khác nhau, ghi theo số tiền viết bằng chữ.")
+        hdr=evidence_files._receipt_header(t_rec)
+        self.assertEqual(hdr,["ngay","so_phieu","nguoi_nop","so_tien","ly_do"])
+        rows_r=evidence_files.receipt_rows([{"a.png":{"so_phieu":"0012","ngay":"05/03/2026","nguoi_nop":"An","so_tien_so":1000,"so_tien_chu":2000,"so_tien":1000,"ly_do":"Thu"}}],t_rec)
+        self.assertEqual(rows_r,[["05/03/2026","0012","An","2000","Thu"]])
+
+        # 6. Pre-finish Excel/Config guard fires on FIRST finish & hash-cap allows 2nd finish; brand-new xlsx skips dropped_sheets
+        env3,d3,p3,g3=setup("Cập nhật /app/files/data.xlsx và lưu /app/output/data.xlsx")
+        d3._remaining_steps=5
+        env3.artifacts=["/app/output/data.xlsx"]
+        env3._exec=AsyncMock(return_value=json.dumps({"hash":"h1","dropped_sheets":[],"altered_headers":[],"formula_errors":[],"notes":["Không phải chi hộ"],"summary":"Sổ chi:10x5"}))
+        p3.call=AsyncMock(return_value="FINISHED")
+        g3.completion_problem=AsyncMock(return_value=None)
+        m1=await g3.dispatch(p3,"finish",{"summary":"done"},5,120)
+        self.assertIsNotNone(m1)
+        self.assertIn("Không phải chi hộ",m1)
+        p3.call.assert_not_awaited()
+        m2=await g3.dispatch(p3,"finish",{"summary":"done"},4,110)
+        self.assertEqual(m2,"FINISHED")
+        # Verify brand-new summary workbook does not flag dropped_sheets in _EXCEL_GUARD logic
+        self.assertIn("check_sheets = bool(in_file and (same_name is not None or preserve_sheets))",delivery._EXCEL_GUARD)
