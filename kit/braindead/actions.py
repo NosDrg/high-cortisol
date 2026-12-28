@@ -388,8 +388,13 @@ print("IMAGE:"+fmt+":"+base64.b64encode(data).decode())
 
     async def call(self,name,args):
         spec=self.by_name.get(name)
-        if not spec or not isinstance(args,dict) or not set(spec["required"]).issubset(args) or set(args)-set(spec["properties"]):
+        if not spec or not isinstance(args,dict):
             return "Sai công cụ hoặc tham số. Dùng đúng schema."
+        missing=sorted(set(spec.get("required",()))-set(args))
+        extra_k=sorted(set(args)-set(spec.get("properties",{})))
+        if missing or extra_k:
+            parts=([f"thiếu {','.join(missing)}"] if missing else [])+([f"thừa {','.join(extra_k)}"] if extra_k else [])
+            return f"Sai công cụ hoặc tham số ({'; '.join(parts)}). Dùng đúng schema."
         for key,value in args.items():
             if spec["properties"][key]["type"]=="string" and (not isinstance(value,str) or not value.strip() or len(value)>52000):
                 return "Tham số chuỗi trống, không hợp lệ hoặc quá dài."

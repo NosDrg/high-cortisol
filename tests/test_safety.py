@@ -391,6 +391,58 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         msg=await wf.call("write_json",{"json_text":'{"da_duyet":["NP-1"],"tu_choi":{}}'})
         self.assertIn("Chưa có thao tác thay đổi nào",msg)
 
+    async def test_v211_chunked_restore_links_mailroom_and_empty_dir_guard(self):
+        from braindead import evidence_files, mailroom
+        from braindead.web_session import _STATIC_ACTIONS
+        # 1. restore() chunks >16 image pages cleanly (<=16 images per call) even with renamed log PDFs
+        img={"type":"image_url","image_url":{"url":"data:image/png;base64,AAA"}}
+        pages=([("yeu_cau.txt","Ngày 2026-05-01 thư mục: phong_a"),("bang_phan_quyen.png",img)]
+               +[(f"audit_{i//4:02d}.pdf p-{i%4+1}",img) for i in range(24)]
+               +[(f"phu_luc_{i//4:02d}.pdf p-{i%4+1}",img) for i in range(16)])
+        calls=[]
+        async def fake_pair(label,schema,ev,*a,**kw):
+            img_n=sum(1 for x in ev if isinstance(x,dict) and x.get("type")=="image_url")
+            self.assertLessEqual(img_n,16)
+            calls.append(label)
+            return {"rights":{"phong_a":True},"suspended":["goi_02.tar.gz"]} if "rights" in label else {"suspended":["goi_05.tar.gz"]}
+        fake_s=N(pair=fake_pair,script=AsyncMock(return_value={"bad":[],"chain":["g1.tar.gz"],"files":{"a":"1"}}),
+                 watch=lambda *_:None,save=AsyncMock())
+        with patch("braindead.evidence_files.docs",new=AsyncMock(return_value=pages)):
+            await evidence_files.restore(fake_s,[])
+        self.assertGreaterEqual(len(calls),4)
+        fake_s.save.assert_awaited_once()
+        # 2. _STATIC_ACTIONS includes all_links hint on missing link
+        self.assertIn("Liên kết trên trang:",_STATIC_ACTIONS)
+        # 3. mailroom mismatch includes matching mail IDs with .strip() and handles list-wrapped newline bodies
+        data={"notes":{"Khách hàng":[["KH-1","Cty A"," a@test.vn ","Lẻ"]],"Bảng giá hiện hành":[["SKU1","Sp",1,1000,900,800,"Đang bán"]]},
+              "mail":{"M-1":["Hộp thư","Từ\nb@test.vn\nĐến"],"M-2":["Hộp thư","Từ\na@test.vn\nĐến"]}}
+        with self.assertRaises(ValueError) as ctx:
+            mailroom.sales_plan(data,{"stop":[],"requests":{"KH-1":{"mail":"M-1","create":True,"lines":{"SKU1":1}}}},None,False,{})
+        self.assertIn("M-2",str(ctx.exception))
+        self.assertIn("b@test.vn",str(ctx.exception))
+        # M-2 with newline before email in list body must match cleanly (not become 'na@test.vn')
+        plan=mailroom.sales_plan(data,{"stop":[],"requests":{"KH-1":{"mail":"M-2","create":True,"lines":{"SKU1":1}}}},None,False,{})
+        self.assertIn("KH-1",plan["requests"])
+        # 4. extra_core (>16 core pages) with rights_updates:{} preserves base rights while applying explicit overrides
+        pages2=([("yeu_cau.txt","Ngày 2026-05-01 thư mục: phong_a, phong_b")]
+                +[(f"quyen_{i:02d}.png",img) for i in range(20)])
+        seen_allow=[]
+        async def fake_pair2(label,schema,ev,norm=lambda x:x,*a,**kw):
+            if label=="backup_rights":
+                return norm({"rights":{"phong_a":True,"phong_b":False},"suspended":[]})
+            return norm({"rights_updates":{"phong_b":True} if "extra_1" in label else {},"suspended":[]})
+        async def fake_script2(code,*a,**kw):
+            seen_allow.append(code)
+            return {"bad":[],"chain":["g1.tar.gz"],"files":{"a":"1"}}
+        fake_s2=N(pair=fake_pair2,script=fake_script2,watch=lambda *_:None,save=AsyncMock())
+        with patch("braindead.evidence_files.docs",new=AsyncMock(return_value=pages2)):
+            await evidence_files.restore(fake_s2,[])
+        self.assertTrue(any("allowed=['phong_a', 'phong_b']" in c for c in seen_allow))
+        # 5. delivery.outputs_ready_for_finish returns False when required output dir is empty
+        env,d,p,g=setup("Lưu /app/output/da_sap_xep/ và /app/output/answer.json")
+        env._exec=AsyncMock(return_value="EMPTY\n")
+        self.assertFalse(await d.outputs_ready_for_finish())
+
     async def test_require_catalog_before_submission(self):
         from braindead.packet import check_catalog,parse_catalog
         task=('Lấy mã loại và tên tệp nộp bắt buộc của các tài liệu trong /app/cases/ từ Hộp thư. '

@@ -233,6 +233,27 @@ class Delivery:
         self.needs_probe = False
         return self.checked
 
+    async def outputs_ready_for_finish(self):
+        """Return False if any required output directory is empty or answer.json has only empty collections."""
+        dirs = [p for p in self.env.artifacts if p.endswith("/")]
+        if not dirs:
+            return True
+        try:
+            code = (
+                "import json,pathlib\n"
+                f"dirs={dirs!r}\n"
+                f"jp={self.json_path!r}\n"
+                "ok=all(pathlib.Path(d).is_dir() and any(f.is_file() for f in pathlib.Path(d).rglob('*')) for d in dirs)\n"
+                "if ok and jp and pathlib.Path(jp).is_file():\n"
+                "    doc=json.loads(pathlib.Path(jp).read_text('utf-8'))\n"
+                "    if isinstance(doc,dict) and doc and all(isinstance(v,(list,dict)) and not v for v in doc.values()): ok=False\n"
+                "print('READY' if ok else 'EMPTY')\n"
+            )
+            out = await self.env._exec(program(code, isolated=True), seconds=8)
+            return out.strip() == "READY"
+        except Exception:
+            return True
+
     async def prepare_turn(self, index, remaining):
         tools = self.env.tools
         if self.general_only:
@@ -469,7 +490,7 @@ class Delivery:
                     return f"Chưa thể kết thúc: đầu ra chưa đạt kiểm tra cấu trúc ({status}). {detail}"
             if self.checked == "valid_structure" and self.json_path and not self.guided and not self.specialized:
                 try:
-                    raw_j = await self.env._exec(actions.program(
+                    raw_j = await self.env._exec(program(
                         f"import pathlib;p=pathlib.Path({self.json_path!r});print(p.read_text('utf-8') if p.is_file() else '')",
                         isolated=True), seconds=8)
                     doc = json.loads(raw_j) if raw_j.strip().startswith("{") else None

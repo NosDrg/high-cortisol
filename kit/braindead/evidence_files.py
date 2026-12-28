@@ -141,13 +141,50 @@ async def restore(s,opening):
     filtered=[(n,v) for n,v in pages if not (isinstance(v,str) and v.startswith('Trang trùng nguyên vẹn với '))]
     img_pages=[p for p in filtered if isinstance(p[1],dict)]
     txt_pages=[p for p in filtered if isinstance(p[1],str)]
-    require(len(img_pages)<=40 and len(txt_pages)<=120 and sum(len(v) for _,v in txt_pages)<=80000,'Cần kiểm thêm phụ lục')
-    evidence=[x for n,v in filtered for x in (n,v)]
+    require(len(img_pages)<=100 and len(txt_pages)<=120 and sum(len(v) for _,v in txt_pages)<=80000,'Cần kiểm thêm phụ lục')
     def validate(d):
         require(set(d)=={'rights','suspended'} and set(d['rights'])==set(dirs) and all(type(b)==bool for b in d['rights'].values()),'Thiếu quyền')
         require(isinstance(d['suspended'],list) and all(isinstance(v,str) for v in d['suspended']),'Thiếu lệnh đình chỉ')
         return dict(rights=d['rights'],suspended=sorted(d['suspended']))
-    facts=await s.pair('backup_rights','Chỉ xác định quyền của người trong phiếu tại ngày khôi phục sau mọi điều chỉnh, và gói bị đình chỉ. Trả {"rights":{"từng thư mục được yêu cầu":true hoặc false},"suspended":["tên tệp .tar.gz bị đình chỉ"]}. Không có đình chỉ ghi [].',evidence,validate)
+    if len(img_pages)<=16:
+        evidence=[x for n,v in filtered for x in (n,v)]
+        facts=await s.pair('backup_rights','Chỉ xác định quyền của người trong phiếu tại ngày khôi phục sau mọi điều chỉnh, và gói bị đình chỉ. Trả {"rights":{"từng thư mục được yêu cầu":true hoặc false},"suspended":["tên tệp .tar.gz bị đình chỉ"]}. Không có đình chỉ ghi [].',evidence,validate)
+    else:
+        doc_counts=Counter(p[0].split(' ',1)[0] for p in img_pages)
+        def _is_core(p):
+            doc=p[0].split(' ',1)[0]
+            return bool(re.search(r'(?i)quy_che|quyen|dieu_chinh|chinh_sach|phan_quyen',doc)) or doc.lower().endswith(('.png','.jpg','.jpeg')) or doc_counts[doc]<=2
+        core_imgs=[p for p in img_pages if _is_core(p)]
+        log_imgs=[p for p in img_pages if not _is_core(p)]
+        extra_core=core_imgs[16:]
+        core_imgs=core_imgs[:16]
+        core_ev=[x for n,v in [*txt_pages,*core_imgs] for x in (n,v)]
+        facts=await s.pair('backup_rights','Chỉ xác định quyền của người trong phiếu tại ngày khôi phục sau mọi điều chỉnh, và gói bị đình chỉ trong các tài liệu này. Trả {"rights":{"từng thư mục được yêu cầu":true hoặc false},"suspended":["tên tệp .tar.gz bị đình chỉ"]}. Không có đình chỉ ghi [].',core_ev,validate)
+        rights=dict(facts['rights'])
+        susp=set(facts['suspended'])
+        def val_extra(d):
+            require(set(d)=={'rights_updates','suspended'} and isinstance(d['rights_updates'],dict)
+                    and set(d['rights_updates'])<=set(dirs)
+                    and all(type(b)==bool for b in d['rights_updates'].values()),'Thiếu điều chỉnh quyền')
+            require(isinstance(d['suspended'],list) and all(isinstance(v,str) for v in d['suspended']),'Thiếu lệnh đình chỉ')
+            return dict(rights_updates=d['rights_updates'],suspended=sorted(set(d['suspended'])))
+        for idx_e in range(0,len(extra_core),16):
+            chunk=extra_core[idx_e:idx_e+16]
+            chunk_ev=[x for n,v in [*txt_pages[:1],*chunk] for x in (n,v)]
+            part_r=await s.pair(f'backup_rights_extra_{idx_e//16+1}',
+                'Quyền hiện tại đã đọc: '+encode(rights)+'. Chỉ liệt kê trong rights_updates các thư mục có điều chỉnh cấp/thu hồi quyền rõ ràng trong các trang bổ sung này (không có ghi {}), và tên tệp .tar.gz bị đình chỉ trong suspended (không có ghi []). Trả {"rights_updates":{},"suspended":[]}.',
+                chunk_ev,val_extra)
+            rights.update(part_r['rights_updates'])
+            susp.update(part_r['suspended'])
+        def val_susp(d):
+            require(set(d)=={'suspended'} and isinstance(d['suspended'],list) and all(isinstance(v,str) for v in d['suspended']),'Thiếu lệnh đình chỉ')
+            return dict(suspended=sorted(set(d['suspended'])))
+        for idx_c in range(0,len(log_imgs),16):
+            chunk=log_imgs[idx_c:idx_c+16]
+            chunk_ev=[x for n,v in [*txt_pages[:1],*chunk] for x in (n,v)]
+            part_s=await s.pair(f'backup_suspended_{idx_c//16+1}','Chỉ đọc các trang nhật ký ảnh này và liệt kê mọi tên tệp .tar.gz bị đình chỉ (nếu không có ghi []). Trả {"suspended":["goi_...tar.gz"]}.',chunk_ev,val_susp)
+            susp.update(part_s['suspended'])
+        facts=dict(rights=rights,suspended=sorted(susp))
     allow=sorted(k for k,b in facts['rights'].items() if b)
     prefix=f"cutoff={cutoff!r}\nallowed={allow!r}\nhold={facts['suspended']!r}\n"
     plan=await s.script(prefix+'write=False\n'+_BACKUP)

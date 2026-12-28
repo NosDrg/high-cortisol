@@ -1158,7 +1158,9 @@ for op in steps:
                 continue
             nav=[t for t,_ in p.links if re.search(r'(?i)trang|sau|tiếp|next|^\d+$',t.strip())][:8]
             get_f=[k for f in p.forms if f['method']=='GET' for k,t in f['fields'] if t not in ('hidden','submit','button')][:8]
+            all_links=list(dict.fromkeys(t.strip() for t,_ in p.links if t.strip()))[:20]
             raise ValueError('Không thấy liên kết duy nhất, kiểm tra menu và mã.'+
+                             (f' Liên kết trên trang: {all_links}.' if all_links else '')+
                              (f' Phân trang: {nav}.' if nav else '')+(f' Ô lọc GET: {get_f}.' if get_f else ''))
         p=w.read(next(iter(targets)))
         if op[0]=='menu':list_url=p.url

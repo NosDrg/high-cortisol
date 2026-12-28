@@ -1034,7 +1034,7 @@ class Workflow:
             if self.kind=='orders':
                 self.invalid_plans+=1
                 if self.invalid_plans>=3 and not self.inline:self.active=False
-            return 'Cần kiểm tra lại dữ kiện, định dạng. '+(str(e)[:90] if isinstance(e,ValueError) else type(e).__name__)
+            return 'Cần kiểm tra lại dữ kiện, định dạng. '+(str(e)[:320] if isinstance(e,ValueError) else type(e).__name__)
 
 
 def quantities(base, adjustments, delivered, number, today):
@@ -1107,9 +1107,14 @@ def sales_plan(data,requested,today,requires_mail,proof=None):
     for key,item in requested['requests'].items():
         company,customer,address,oldgroup=clients[key][:4]
         message=item['mail']
-        found_emails=re.findall(r'[\w.+-]+@[\w.-]+',str(data['mail'].get(message,'')).casefold())
-        if message not in data['mail'] or address.casefold() not in found_emails:
-            raise ValueError(f'Mã thư {message} không khớp email khách {customer} (cần {address}, thư có {found_emails or "không có"})')
+        mail_body=lambda raw: '\n'.join(map(str,raw)) if isinstance(raw,list) else str(raw or '')
+        addr=address.strip().casefold()
+        found_emails=re.findall(r'[\w.+-]+@[\w.-]+',mail_body(data['mail'].get(message,'')).casefold())
+        if message not in data['mail'] or addr not in found_emails:
+            matching=sorted(mid for mid,body in data['mail'].items()
+                            if addr in re.findall(r'[\w.+-]+@[\w.-]+',mail_body(body).casefold()))
+            hint_m=f' Thư khớp email khách: {matching}.' if matching else ' Không có thư nào từ email đăng ký của khách này.'
+            raise ValueError(f'Mã thư {message} ({found_emails or "trống"}) != email {customer} ({address.strip()}).{hint_m}')
         group=item.get('group') or oldgroup
         col={'Lẻ':3,'Đại lý':4,'Dự án':5}[group]
         number,appendix=bind_order(message,data['mail'][message],notes,item,today)

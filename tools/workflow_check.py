@@ -119,12 +119,12 @@ def voucher_flags(extra,events,report,instruction):
         # Re-evaluate from the original fields in the export, without using model interpretations.
         rule=extra.get('initial_observation','')
         values=re.findall(r'(\d{1,3}(?:\.\d{3})+)\s*đ\b',rule)
-        priority=re.search(r'thứ tự ưu tiên\s+([A-Z_, ]+)',rule)
+        priority=re.search(r'thứ tự ưu tiên[:\s]+([\s\S]{1,400}?)(?:\n\s*\n|$)',rule,re.I)
         if len(values)!=3 or not priority:
             out.append('cash_policy_unreadable')
         else:
             cap,minimum,balance=[int(s.replace('.','')) for s in values]
-            order=re.findall(r'[A-Z]+(?:_[A-Z]+)+',priority[1])
+            order=list(dict.fromkeys(re.findall(r'\b(?:DA_HUY|THIEU_CHUNG_TU|VUOT_HAN_MUC|VUOT_SO_DU)\b',priority[1].upper())))
             if sorted(order)!=['DA_HUY','THIEU_CHUNG_TU','VUOT_HAN_MUC','VUOT_SO_DU']:out.append('cash_priority_unknown')
             for e in sorted(changed,key=lambda e:e['old']['thu_tu']):
                 old,new=e['old'],e['row']

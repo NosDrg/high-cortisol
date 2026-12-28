@@ -314,6 +314,7 @@ class Engine:
         repeat_skips,reject_streak,last_reject=0,0,None
         blocked_commit_browser=0
         py_valid_streak=0
+        raw_gui_streak=0
         for index in range(self.max_steps):
             no_writes=(not self.delivery.ledger.sent
                        and self.delivery.ledger.stats.get("dispatched",0)==0
@@ -485,6 +486,11 @@ class Engine:
                     "dữ liệu vừa thấy và lưu ngay mọi tệp theo yêu cầu của đề, kể cả nội dung thư mục. "
                     "Không được làm lại thao tác đã ghi, không tạo dữ liệu thay thế. Nếu còn thiếu bằng chứng quan trọng, "
                     "chỉ kiểm tra phần đó bằng cách khác rồi lưu những gì xác minh được.")})
+            if raw_gui_streak>=2 and self.delivery.gui and any(t["function"]["name"]=="work_queue" for t in tools):
+                tools=[t for t in tools if t["function"]["name"]!="gui"]
+                messages.append({"role":"user","content":
+                    "DỪNG dùng gui bấm từng thao tác rời. Dùng work_queue để gộp nhiều click/scroll/view trong một lượt."})
+                raw_gui_streak=0
             if blocked_commit_browser>=1 and any(t["function"]["name"]=="review_mail" for t in tools):
                 tools=[t for t in tools if t["function"]["name"]!="browser_step"]
                 messages.append({"role":"user","content":
@@ -496,7 +502,8 @@ class Engine:
                 repeat_skips=reject_streak=0
             elif (self.delivery.checked=="valid_structure" and not self.delivery.gui
                   and not self.env.web_helper and not self.gate.pending
-                  and (py_valid_streak>=2 or self.max_steps-index<=3)):
+                  and (py_valid_streak>=2 or self.max_steps-index<=3)
+                  and await self.delivery.outputs_ready_for_finish()):
                 messages.append({"role":"user","content":
                     "Tệp đầu ra đã hợp lệ cấu trúc (valid_structure). DỪNG chạy lại python/shell/verify_work; hãy gọi finish ngay bây giờ."})
                 if self.max_steps-index<=1 and any(t["function"]["name"]=="finish" for t in tools):
@@ -629,6 +636,10 @@ class Engine:
                     py_valid_streak+=1
                 else:
                     py_valid_streak=0
+                if self.delivery.gui and fn=="gui":
+                    raw_gui_streak+=1
+                elif fn=="work_queue":
+                    raw_gui_streak=0
                 repeat_skips=repeat_skips+1 if compact_result.startswith("Đã bỏ qua hành động lặp") else 0
                 if bad and compact_result[:80]==last_reject:
                     reject_streak+=1

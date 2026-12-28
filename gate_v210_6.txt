@@ -1,0 +1,6 @@
+﻿d3.khoi-phuc-sao-luu.s0100
+d4.xem-hop-dong.s0100
+d6.duyet-nghi-phep.s0102
+d2.duyet-chi-quy.s0101
+d5.don-hang-b2b.s0100
+d6.cong-tac-phi.s0100

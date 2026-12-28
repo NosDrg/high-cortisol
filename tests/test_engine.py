@@ -82,7 +82,7 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
             resp("python",'{"code":"print(2)"}'),
             resp("finish",'{"summary":"done"}',"ok_nudge"),
         ]
-        self.env.exec.side_effect=[result("1"),result("2"),result("OUTPUT_OK")]
+        self.env.exec.side_effect=[result("1"),result("2"),result('{"ok":1}'),result("OUTPUT_OK")]
         engine=self.engine()
         engine.delivery.checked="valid_structure"
         await engine.run()
@@ -111,6 +111,16 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
         self.assertLess(len(out[1]["content"]),1500)
         self.assertEqual(out[2]["content"],long_err)
         self.assertIsInstance(out[-1]["content"],list)
+
+    async def test_v211_raw_gui_redirect_to_work_queue_and_schema_error_detail(self):
+        c=Container(self.env,"test")
+        msg=await c.call("shell",{"bad_key":1})
+        self.assertIn("thiếu command",msg)
+        self.assertIn("thừa bad_key",msg)
+        # Minimal schema without 'required' or 'properties' keys must not raise KeyError
+        c.by_name["minimal_tool"]={}
+        msg2=await c.call("minimal_tool",{"x":1})
+        self.assertIn("Sai công cụ hoặc tham số",msg2)
 
     async def test_guardrails(self):
         c=Container(self.env,"test")
