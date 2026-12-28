@@ -101,7 +101,13 @@ async def apply(wf,common):
         code=wf.config+'requests='+repr(wf.sales['requests'])+'\n'+common
         if getattr(wf,'spa',False):code+=DRIVER
         code+=_WRITE
-        raw=await wf.env._exec(actions.program(code),seconds=98)
+        import time
+        n_orders=len(wf.sales['requests'])
+        n_lines=sum(len(r.get('lines',())) for r in wf.sales['requests'].values())
+        secs=max(120,min(260,60+30*n_orders+10*n_lines))
+        dl=getattr(wf.d,'deadline',None) or getattr(wf.env,'deadline',None)
+        if dl is not None:secs=min(secs,max(30,int(dl-time.monotonic()-15)))
+        raw=await wf.env._exec(actions.program(code),seconds=secs)
         found=receipts(raw,work)
         lines=raw.strip().splitlines()
         if work:book.readback_group(found)

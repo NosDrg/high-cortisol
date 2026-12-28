@@ -263,7 +263,9 @@ class Packet:
             if isinstance(source,str) and len(source)<=200:
                 key=source.rstrip("/")
                 self.read_failures[key]=self.read_failures.get(key,0)+1
-            return "Chưa đọc được gói tài liệu. Kiểm tra đường dẫn đầu vào hoặc menu. Dùng document hay Python nếu cần. Không suy ra không có hồ sơ."
+            known=sorted(k for k in self.cache if not k.startswith('/'))
+            extra=f" Menu đã biết: {known}." if known else " Kiểm tra tên menu chính xác từ browser_step (vd. Chứng từ, Hộp thư, Đơn đặt hàng)."
+            return "Chưa đọc được gói tài liệu. Kiểm tra đường dẫn đầu vào hoặc menu."+extra+" Dùng document hay Python nếu cần. Không suy ra không có hồ sơ."
 
 CATALOG=special._tool("record_catalog",
     "Đọc riêng bảng danh mục trong hồ sơ. entries_json là chuỗi JSON object ánh xạ từng mã loại ở cột đầu sang đúng tên tệp bắt buộc ở cột cuối. "

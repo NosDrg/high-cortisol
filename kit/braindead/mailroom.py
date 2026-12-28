@@ -919,8 +919,12 @@ class Workflow:
             book.dispatch_group(k for k,*_ in current)
         self.blocked=True
         code=self.writer(current)
+        import time
+        secs=max(95,min(200,60+18*len(current)))
+        dl=getattr(self.d,'deadline',None) or getattr(self.env,'deadline',None)
+        if dl is not None:secs=min(secs,max(30,int(dl-time.monotonic()-15)))
         try:
-            result=await self.env._exec(actions.program(code),seconds=85)
+            result=await self.env._exec(actions.program(code),seconds=secs)
         except (TimeoutError,OSError,RuntimeError):
             if hasattr(self.d,'ledger'):
                 self.d.ledger.interrupted=True
@@ -949,7 +953,9 @@ class Workflow:
                     proof={'decision':(self.dept,key,action),'reply':(msg,addr),'close':(key,msg)}[stage]
                     # Read back the ambiguous effect. The script never repeats that effect.
                     repair=self.writer([tail[0]],stage,proof,addr)
-                    try:recheck=await self.env._exec(actions.program(repair),seconds=38)
+                    r_secs=55
+                    if dl is not None:r_secs=min(r_secs,max(20,int(dl-time.monotonic()-12)))
+                    try:recheck=await self.env._exec(actions.program(repair),seconds=r_secs)
                     except (TimeoutError,OSError,RuntimeError):recheck=''
                     if recheck.strip()=='VERIFIED '+key:
                         verified.append(key)

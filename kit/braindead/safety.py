@@ -123,7 +123,8 @@ class Gate:
         self.stuck=False
         self.fix_fields=[]
         self.source_images=[]
-        self.policies=deque(maxlen=2)
+        self.policies=deque(maxlen=4)
+        self.pinned_policy=None
         self.screen_sources={}
         self.mail_frames=deque(maxlen=12)
         self.mail_kind=None
@@ -187,7 +188,7 @@ class Gate:
                     unresolved=list(self.problems) if self.open_issue else [],
                     waiting_for_web_readback=self.web_needs_read)
 
-    def observe(self,fn,value):
+    def observe(self,fn,value,note=""):
         self.photos.extend(pictures(value))
         if self.mail_kind and fn in ('gui','work_queue','fill_reply','save_desk'):
             for img in pictures(value):
@@ -200,10 +201,20 @@ class Gate:
         if self.d.gui and fn in ('document','gui','work_queue') and pictures(value):
             full=excerpt(value,3500)
             from .desk import plain
-            labels=plain(full)
-            if fn=='document' or re.search(r'\bdieu\s+\d+\b',labels):
+            labels=plain(full).strip()
+            has_policy_kw=bool(re.search(r'\b(?:dieu\s+\d+|quy\s+che)\b',labels))
+            substantial=(fn=='document') or (has_policy_kw and len(labels)>=80)
+            if substantial or re.search(r'\bdieu\s+\d+\b',labels):
                 page=pictures(value)[-1]
-                if page not in self.policies:self.policies.append(page)
+                if substantial and self.pinned_policy is None:
+                    self.pinned_policy=page
+                if page not in self.policies:
+                    if len(self.policies)==self.policies.maxlen and self.pinned_policy is not None:
+                        self.policies.append(page)
+                        if self.pinned_policy not in self.policies:
+                            self.policies[0]=self.pinned_policy
+                    else:
+                        self.policies.append(page)
             # Retain detail pages only when their labels identify one record.
             codes=set(re.findall(r'\b[A-Z]{2,8}\d*-\d+(?:-\d+)?\b',full))
             if len(codes)==1 and len(self.screen_sources)<24:
@@ -341,7 +352,7 @@ class Gate:
                     stream=False,parallel_tool_calls=False,max_tokens=3200,temperature=0.05)
 
     async def application(self,fn,args,value):
-        self.observe(fn,value)
+        self.observe(fn,value,args.get('note','') if isinstance(args,dict) else '')
         if hasattr(self.d,'ledger'):
             self.d.ledger.watch(fn,args,value)
             if fn=='gui':self.d.ledger.screen(getattr(self.env,'screen_rows',[]) or [])

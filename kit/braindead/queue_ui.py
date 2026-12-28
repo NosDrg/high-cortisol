@@ -2,6 +2,7 @@
 from __future__ import annotations
 import json,re,hashlib
 from . import special,actions,desk
+from .desk import plain as _plain
 from . import desk_mail
 
 _KEYS={"Tab","Enter","Home","End","Up","Down","Left","Right","Escape","BackSpace","Delete",
@@ -401,6 +402,19 @@ class Workflow:
             collect=(bool(inventory) and not self.cash_photos and row_read(steps,self.remote)
                      and len(validate(steps,self.remote))==2*len(inventory))
             result=await self.execute(steps)
+            if name=='work_queue' and isinstance(result,list):
+                note_l=str(args.get('note','')).lower()
+                only_nav=all(a['type'] in ('scroll','view','wait') for a in validate(steps,self.remote))
+                plain_ocr=_plain(' '.join(str(r[2]) for r in (getattr(self.env,'screen_rows',None) or ()) if len(r)>=3))
+                has_1of1=bool(re.search(r'\b(?:trang\s+)?1\s*/\s*1\b',plain_ocr))
+                if (only_nav or 'pdf' in note_l or 'zoom' in note_l) and (self.d.same_screen or has_1of1):
+                    self._pdf_scroll_streak=getattr(self,'_pdf_scroll_streak',0)+1
+                    if has_1of1 and (only_nav or self._pdf_scroll_streak>=2):
+                        result.insert(0,label('PDF chỉ có 1 trang; dừng cuộn/zoom và quay lại xử lý danh sách.'))
+                    elif self._pdf_scroll_streak>=2:
+                        result.insert(0,label('Khung hình không đổi sau 2 lần cuộn/zoom (có thể chưa focus khung PDF hoặc đã tới cuối trang). Nhấp vào giữa khung PDF hoặc nhấn PageDown 1 lần; nếu vẫn không đổi thì dừng và quay lại xử lý danh sách.'))
+                else:
+                    self._pdf_scroll_streak=0
             if (self.mail_session and self.mail_session.report and not self.mail_session.pending()
                     and isinstance(result,list) and self.history[-1][1]=='OK' and read
                     and self.history[-1][0]==len(payload) and not self.d.same_screen):

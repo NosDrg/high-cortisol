@@ -1089,8 +1089,13 @@ with browser(read_only=not commit) as p:
                 loc=p.get_by_text(value,exact=True)
                 if loc.count()!=1:loc=p.get_by_role("button",name=value,exact=True)
                 if loc.count()!=1:
-                    nav=p.locator("a:visible,button:visible").evaluate_all("els=>els.map(e=>e.innerText.trim()).filter(t=>/trang|sau|tiếp|next|^\\d+$/i.test(t)).slice(0,8)")
-                    raise ValueError("Không thấy liên kết duy nhất"+(f". Phân trang: {nav}" if nav else ""))
+                    all_links=p.locator("a:visible,button:visible").evaluate_all("els=>Array.from(new Set(els.map(e=>e.innerText.trim()).filter(Boolean))).slice(0,20)")
+                    nav=[t for t in all_links if re.search(r'(?i)trang|sau|tiếp|next|^\d+$',t)][:8]
+                    codes=[t for t in all_links if re.fullmatch(r'[A-Z]{2,5}-\d{3,}',t)][:4]
+                    raise ValueError("Không thấy liên kết duy nhất"+
+                                     (f". Liên kết trên trang: {all_links}" if all_links else "")+
+                                     (f". Trang hiện tại đã có mã hồ sơ (vd. {', '.join(codes)}); không cần bấm tên menu con nữa, hãy bấm thẳng mã hồ sơ hoặc lọc GET" if codes else "")+
+                                     (f". Phân trang: {nav}" if nav else ""))
                 loc.click()
             p.wait_for_timeout(720 if action!="submit" else 1200)
     except Exception as exc:
@@ -1159,8 +1164,10 @@ for op in steps:
             nav=[t for t,_ in p.links if re.search(r'(?i)trang|sau|tiếp|next|^\d+$',t.strip())][:8]
             get_f=[k for f in p.forms if f['method']=='GET' for k,t in f['fields'] if t not in ('hidden','submit','button')][:8]
             all_links=list(dict.fromkeys(t.strip() for t,_ in p.links if t.strip()))[:20]
+            codes=[t for t in all_links if re.fullmatch(r'[A-Z]{2,5}-\d{3,}',t)][:4]
             raise ValueError('Không thấy liên kết duy nhất, kiểm tra menu và mã.'+
                              (f' Liên kết trên trang: {all_links}.' if all_links else '')+
+                             (f" Trang hiện tại đã có mã hồ sơ (vd. {', '.join(codes)}); không cần bấm tên menu con nữa, hãy bấm thẳng mã hồ sơ hoặc lọc GET." if codes else '')+
                              (f' Phân trang: {nav}.' if nav else '')+(f' Ô lọc GET: {get_f}.' if get_f else ''))
         p=w.read(next(iter(targets)))
         if op[0]=='menu':list_url=p.url

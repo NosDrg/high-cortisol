@@ -297,23 +297,41 @@ def decide_credit(scope,accounts,today):
         plan[code]=dict(customer=cust,previous=previous,amount=amount,reason=reason)
     return plan
 
-def _filter_active(s,v):
-    if green(v,974,180):return True
-    for row in getattr(s.env,'screen_rows',None) or ():
+def _ocr_point(rows,pattern,*,y_min=0,y_max=800):
+    for row in rows or ():
         try:
             bx,by,text=row
             plain=''.join(c for c in unicodedata.normalize('NFKD',str(text).replace('đ','d').replace('Đ','D')) if not unicodedata.combining(c)).lower()
-            if 'cho duyet' in plain and type(bx)==int and type(by)==int:
-                for dx in range(-45,46,5):
-                    for dy in range(-12,13,4):
+            if type(bx)==int and type(by)==int and 0<bx<1280 and y_min<=by<=y_max and re.search(pattern,plain):
+                return [bx,by]
+        except (ValueError,TypeError):pass
+    return None
+
+def _filter_active(s,v):
+    if green(v,974,180):return True
+    for row in (getattr(s.env,'screen_rows',None) or getattr(s.wf,'rows',None) or ()):
+        try:
+            bx,by,text=row
+            plain=''.join(c for c in unicodedata.normalize('NFKD',str(text).replace('đ','d').replace('Đ','D')) if not unicodedata.combining(c)).lower()
+            if 'cho duyet' in plain and type(bx)==int and type(by)==int and 110<=by<=260:
+                for dx in range(-55,56,5):
+                    for dy in range(-16,17,4):
                         x,y=bx+dx,by+dy
                         if 0<=x<1280 and 0<=y<800 and green(v,x,y):return True
         except (ValueError,TypeError):pass
-    return any(green(v,x,y) for y in (172,180,188) for x in range(920,1160,8))
+    return any(green(v,x,y) for y in (172,180,188,210,220) for x in range(860,1180,8))
 
 async def credit(s,opening):
     today=datetime.strptime(re.search(r'Hôm nay là ngày (\d\d/\d\d/\d{4})',s.env.task)[1],'%d/%m/%Y').date()
-    pdf=await see(s,[243,220],['wait'],['view'],['scroll',700,480,4],['view'],['key','ctrl+1'],[1110,178])
+    rows=getattr(s.env,'screen_rows',None) or getattr(s.wf,'rows',None) or ()
+    pdf_pt=_ocr_point(rows,r'quy che|pdf',y_min=100,y_max=320) or [243,220]
+    flt_pt=_ocr_point(rows,r'cho duyet',y_min=110,y_max=260) or [1110,178]
+    pdf=await see(s,pdf_pt,['wait'],['view'],['scroll',700,480,4],['view'],['key','ctrl+1'],flt_pt)
+    if not _filter_active(s,s.wf.views[-1]):
+        rows2=getattr(s.env,'screen_rows',None) or getattr(s.wf,'rows',None) or ()
+        flt2=_ocr_point(rows2,r'cho duyet',y_min=110,y_max=260)
+        if flt2 and flt2!=flt_pt:
+            pdf[-1]=(await see(s,flt2))[-1]
     require(_filter_active(s,s.wf.views[-1]),'Chưa lọc đơn chờ duyệt')
     scope=await s.pair('credit_scope','Đọc quy chế và danh sách đã lọc. Trả {"days":ngưỡng_quá_hạn_nghiêm_ngặt,"count":tổng_đơn_đang_chờ,"orders":[["DH-...","KH-...","YYYY-MM-DD HH:MM",tiền_đã_gồm_vận_chuyển]]}. Theo đúng thứ tự dòng, phải thấy tất cả. Chỉ khi ưu tiên NO_QUA_HAN rồi VUOT_HAN_MUC, quá hạn đúng ngưỡng và chạm hạn mức vẫn được, cộng dồn đơn duyệt theo giờ.',pdf,lambda x:credit_scope(x,today))
     accounts={}

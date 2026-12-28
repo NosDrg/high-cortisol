@@ -443,6 +443,57 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         env._exec=AsyncMock(return_value="EMPTY\n")
         self.assertFalse(await d.outputs_ready_for_finish())
 
+    async def test_v212_ocr_credit_dynamic_timeout_links_and_policy_pinning(self):
+        from braindead.visible_flow import _ocr_point
+        from braindead.web_session import _PAGE_ACTIONS, _STATIC_ACTIONS
+        from braindead import sales
+        from braindead.queue_ui import Workflow
+        # 1. _ocr_point locates shifted PDF and filter buttons inside filter-bar y-range (ignores table body)
+        rows=[[329,218,"Quy chế bán chịu (PDF)"],[1050,410,"Chờ duyệt công nợ"],[980,190,"Chờ duyệt công nợ"]]
+        self.assertEqual(_ocr_point(rows,r"quy che|pdf",y_min=100,y_max=320),[329,218])
+        self.assertEqual(_ocr_point(rows,r"cho duyet",y_min=110,y_max=260),[980,190])
+        # 2. _PAGE_ACTIONS and _STATIC_ACTIONS compile and include link list + already-on-list hint
+        compile(_PAGE_ACTIONS,"page_actions","exec")
+        compile(_STATIC_ACTIONS,"static_actions","exec")
+        self.assertIn("Liên kết trên trang:",_PAGE_ACTIONS)
+        self.assertIn("Trang hiện tại đã có mã hồ sơ",_PAGE_ACTIONS)
+        self.assertIn("Trang hiện tại đã có mã hồ sơ",_STATIC_ACTIONS)
+        # 3. sales.apply scales timeout dynamically above 98s for multi-order workload
+        env,d,p,g=setup("Đơn hàng B2B")
+        seen_secs=[]
+        wf=N(d=d,env=env,blocked=False,done=False,config="",spa=False,verified=set(),active=True,
+             sales={"requests":{"KH-1":{"create":True,"lines":[["S1",1,100],["S2",2,200]],"address":"a@b.c","mail":"M-1","body":"ok"}},"answer":{"gia_lech":[],"khong_nhan":[]}})
+        d.ledger.items=sales.jobs(wf.sales)
+        async def fake_exec(cmd,seconds=0):
+            seen_secs.append(seconds)
+            return "\n".join("CHECKED "+k for k in d.ledger.items)+"\nALL_CHECKED\n"
+        env._exec=fake_exec
+        d.write_json=AsyncMock(return_value="Đã lưu JSON")
+        await sales.apply(wf,"")
+        self.assertTrue(seen_secs and seen_secs[0]>=120)
+        # 4. Gate pins earliest substantial policy frame from OCR text (not note) and queue_ui differentiates focus vs 1/1
+        d.gui=True
+        blank={"type":"image_url","image_url":{"url":"data:image/png;base64,BLANK"}}
+        g.observe("work_queue",[blank],note="Đang mở PDF Quy chế Điều 1...")
+        self.assertNotIn(blank,g.policies)
+        self.assertIsNone(g.pinned_policy)
+        imgs=[{"type":"image_url","image_url":{"url":f"data:image/png;base64,P{i}"}} for i in range(6)]
+        for i in range(6):
+            body=f"Quy chế nghỉ phép Điều {i+1}: Nhân viên nộp đơn trước ít nhất 3 ngày làm việc và không vượt quá số ngày phép còn lại trong năm."
+            g.observe("work_queue",[{"type":"text","text":body},imgs[i]],note="xem quy chế")
+        self.assertEqual(g.policies[0],imgs[0])
+        wf_q=Workflow(d,generic=True)
+        d.same_screen=True
+        env.screen_rows=[(10,10,"Trang 1/3")]
+        wf_q.execute=AsyncMock(side_effect=lambda *a,**kw:[imgs[0]])
+        out1=await wf_q.call("work_queue",{"steps_json":'[["scroll",640,400,6],["view"]]',"note":"cuộn PDF"})
+        self.assertEqual(len(out1),1)
+        out2=await wf_q.call("work_queue",{"steps_json":'[["scroll",640,400,6],["view"]]',"note":"cuộn PDF"})
+        self.assertIn("chưa focus khung PDF",out2[0]["text"])
+        env.screen_rows=[(10,10,"Trang 1 / 1")]
+        out3=await wf_q.call("work_queue",{"steps_json":'[["scroll",640,400,6],["view"]]',"note":"cuộn PDF"})
+        self.assertIn("PDF chỉ có 1 trang; dừng cuộn/zoom",out3[0]["text"])
+
     async def test_require_catalog_before_submission(self):
         from braindead.packet import check_catalog,parse_catalog
         task=('Lấy mã loại và tên tệp nộp bắt buộc của các tài liệu trong /app/cases/ từ Hộp thư. '
