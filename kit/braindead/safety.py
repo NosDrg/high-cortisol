@@ -669,9 +669,16 @@ class Gate:
                     cash+=('Trong decision_json mỗi khách phải có thêm to (email người nhận trên thư đi) và ticket (mã phiếu yêu cầu). '
                            if self.mail_kind=='profiles' else 'Trong decision_json bắt buộc thêm to (email người nhận trên thư đi). ')
             if not self.mail_kind and not (book and (book.cash or book.scope)) and not self.env.artifacts:
-                for im in [*list(self.source_images)[-2:], *list(self.recent)[-4:]]:
-                    if isinstance(im,dict) and im.get('type')=='image_url' and im not in [*original,proof.after,pics[-1],*support]:
+                seen_imgs=[*original,proof.after,pics[-1]]
+                for im in list(self.source_images)[:2]:
+                    if isinstance(im,dict) and im.get('type')=='image_url' and im not in seen_imgs and im not in support:
                         support.append(im)
+                newest=[]
+                for im in reversed(list(self.recent)[-6:]):
+                    if isinstance(im,dict) and im.get('type')=='image_url' and im not in seen_imgs and im not in support and im not in newest:
+                        newest.append(im)
+                    if len(support)+len(newest)>=6:break
+                support.extend(reversed(newest))
                 if self.stats.get("approved",0)>0:
                     cash+="Bước lưu đáp án đã được đối chiếu trước đó; nếu ảnh sau lưu hiển thị xác nhận đã lưu cùng đủ giá trị đã nhập thì trả match, không từ chối chỉ vì trang khác của tài liệu không nằm trên màn hình hiện tại. "
             if book and (book.scope or book.cash):
@@ -696,17 +703,18 @@ class Gate:
             if left<2 or remaining<13:return "Chưa đủ thời gian để đối chiếu lần ghi."
             if not self.web_read:return "Chưa thể dừng. Hãy mở lại trang bằng một lệnh chỉ đọc và in mã, trạng thái, giá trị đã lưu. Không gửi lại."
             report=await self.read_report()
+            prior_src="\nNguồn chứng từ/hộp thư trước đó\n"+"\n---\n".join(excerpt(s,1200) for s in self.sources[-3:]) if self.sources else ""
             if self.last_submission and self.checked_catalog:
                 return self.enqueue("web",fn,args,
                     "Xác nhận sau khi gửi. Bước trước đã kiểm tra nguồn, nội dung và tên tệp. "
                     "So mã thư gốc và người nhận trong danh sách đã gửi với lệnh đã thực hiện, kiểm tra số thư phù hợp. "
                     "Nếu danh sách không hiển thị nội dung thư, đối chiếu các nhãn đã gửi trong lệnh với báo cáo. "
                     "Chỉ trả match nếu đủ căn cứ.\nDanh sách\n"+self.web_read+
-                    "\nLệnh đã thực hiện\n"+self.last_submission+"\nBáo cáo\n"+report)
+                    "\nLệnh đã thực hiện\n"+self.last_submission+"\nBáo cáo\n"+report+prior_src)
             return self.enqueue("web",fn,args,"Đối chiếu dữ liệu ứng dụng vừa đọc với báo cáo. "
                                 "Kiểm tra từng mã, số tiền và tổng. Thiếu bằng chứng thì không xác nhận.\n"+
                                 self.web_read+"\nBáo cáo\n"+report+"\nThao tác đã được chấp thuận, đối chiếu mã trên danh sách vừa đọc\n"+
-                                self.last_submission+"\nThông tin cần xác minh\n"+"\n".join(self.actions))
+                                self.last_submission+"\nThông tin cần xác minh\n"+"\n".join(self.actions)+prior_src)
         if (fn=='finish' and self.env.web_helper and book and book.expected is None
                 and not self.d.gui and not self.web_count and not self.d.guided and not self.d.specialized
                 and self.d.json_path and re.search(r'(?i)(?:duyệt|tạo (?:\*{0,2}một\*{0,2} )?đơn|trả lời|nhập kho|điều chỉnh|đổi giá|cập nhật|hoàn tiền)',self.env.task)):
@@ -910,7 +918,8 @@ class Gate:
             self.stats["conflict"]+=1
             self.problems.append(fn+" · "+excerpt(reason,340))
             if kind=="recompute":
-                return ("Chưa có giao dịch. Trường cần kiểm tra từ chứng từ "+", ".join(self.fix_fields)+". Tính lại từng mã từ nguồn, kiểm tra nhóm ngoại lệ và mốc ngày cuối cùng. "
+                fields_txt=", ".join(self.fix_fields) if self.fix_fields else excerpt(reason,240)
+                return ("Chưa có giao dịch. Trường cần kiểm tra từ chứng từ "+fields_txt+". Tính lại từng mã từ nguồn, kiểm tra nhóm ngoại lệ và mốc ngày cuối cùng. "
                         "Lập lại phương án. Chỉ đưa vào items dòng đủ điều kiện, kiểm tra số tiền từng dòng, "
                         "lý do từ chối phần còn lại. Không ghi tệp thay giao dịch.")
             if kind in ("web","readback"):self.web_read=""

@@ -36,10 +36,13 @@ async def request_slot(deadline):
         await asyncio.sleep(start - now)
 
 
+_ERR_PREFIX=("Exit ","Traceback","Chưa","Sai ","Lỗi","Không","Đã dừng","ValueError","[conflict]","[unknown]")
+
 def compact(history, limit=52000, keep_images=2):
     """Prune whole turns. Never orphan tool responses, preserve recent images."""
     kept, used, images = [], 0, 0
     for turn in reversed(history):
+        age=len(kept)
         reduced=[]
         for msg in reversed(turn):
             c=msg.get("content")
@@ -49,14 +52,16 @@ def compact(history, limit=52000, keep_images=2):
                 # older groups rather than losing the label for a single image.
                 count=sum(part.get("type")=="image_url" for part in c)
                 words=" ".join(part.get("text","") for part in c)
-                if count and (not keep_images or images and images+count>keep_images):
-                    c=words+" [ảnh trước đã rút gọn]"
+                if count and (age>=max(3,keep_images) or not keep_images or (images and images+count>keep_images)):
+                    c=(words+" " if words else "")+"[ảnh lượt cũ đã ẩn]"
                     msg={**msg,"content":c}
                 else:
                     images+=count
                     used+=3600*count+len(words)
-            if isinstance(c,str) and msg['role']=='tool' and len(kept)>3:
-                msg={**msg,"content":clip(c,1500)}
+            if isinstance(c,str) and msg['role']=='tool' and age>=4:
+                is_err=c.lstrip().startswith(_ERR_PREFIX)
+                if not is_err and len(c)>1800:
+                    msg={**msg,"content":c[:800]+"\n...[đã rút gọn]...\n"+c[-600:]}
             reduced.append(msg)
         size=sum(len(str(x)) for x in reduced if not isinstance(x.get('content'),list))
         if used+size>limit and kept:
@@ -209,12 +214,21 @@ class Engine:
         # A 429 is temporary backpressure. Retry this call without redoing tool actions.
         cur = dict(params)
         retried_timeout = False
+        retried_401 = 0
         for attempt in range(5):
             try:
                 await request_slot(self.deadline)
                 timeout = max(1, min(85, self.deadline - time.monotonic() - 3))
                 return await self.client.chat.completions.create(**dict(cur, timeout=timeout))
             except Exception as exc:
+                if (getattr(exc, "status_code", None) == 401 or type(exc).__name__ == "AuthenticationError"):
+                    if "Incorrect API key provided: none" in str(exc) and retried_401 < 2:
+                        delay = 2 << retried_401
+                        if self.deadline - time.monotonic() > delay + 10:
+                            retried_401 += 1
+                            await asyncio.sleep(delay)
+                            continue
+                    raise
                 if self._is_timeout(exc):
                     self.trace["extra"]["model_timeout"] = True
                     if not retried_timeout and self.deadline - time.monotonic() > 14:
@@ -299,6 +313,7 @@ class Engine:
         zero_write_recoveries=0
         repeat_skips,reject_streak,last_reject=0,0,None
         blocked_commit_browser=0
+        py_valid_streak=0
         for index in range(self.max_steps):
             no_writes=(not self.delivery.ledger.sent
                        and self.delivery.ledger.stats.get("dispatched",0)==0
@@ -479,6 +494,19 @@ class Engine:
                     "Đã lặp thao tác bị từ chối hoặc bỏ qua liên tiếp. Dừng lặp lại lệnh cũ; "
                     "kiểm tra lại kết quả hiện có một lần rồi gọi finish ngay nếu đầu ra đã đủ."})
                 repeat_skips=reject_streak=0
+            elif (self.delivery.checked=="valid_structure" and not self.delivery.gui
+                  and not self.env.web_helper and not self.gate.pending
+                  and (py_valid_streak>=2 or self.max_steps-index<=3)):
+                messages.append({"role":"user","content":
+                    "Tệp đầu ra đã hợp lệ cấu trúc (valid_structure). DỪNG chạy lại python/shell/verify_work; hãy gọi finish ngay bây giờ."})
+                if self.max_steps-index<=1 and any(t["function"]["name"]=="finish" for t in tools):
+                    tools=[t for t in tools if t["function"]["name"]=="finish"]
+                py_valid_streak=0
+            elif (self.delivery.gui and not self.env.artifacts and not self.delivery.specialized
+                  and self.delivery.proof.ready(True) and self.gate.stats.get("approved",0)>0
+                  and not self.gate.pending):
+                messages.append({"role":"user","content":
+                    "Đã lưu đáp án và được xác nhận. Không bấm lại nút Lưu đáp án; hãy gọi finish ngay."})
             elif self.max_steps-index<=2 and self.delivery.checked=="valid_structure" and not self.gate.pending:
                 messages.append({"role":"user","content":
                     "Sắp hết lượt và tệp đầu ra đã hợp lệ cấu trúc. Hãy kiểm tra nhanh một lần rồi gọi finish ngay."})
@@ -596,6 +624,11 @@ class Engine:
                     blocked_commit_browser+=1
                 elif fn=="review_mail" and not bad and not compact_result.startswith(("Cần kiểm tra","Chưa","Lỗi","Sai")):
                     blocked_commit_browser=0
+                if (self.delivery.checked=="valid_structure" and not self.delivery.gui
+                        and not self.env.web_helper and fn in ("python","shell","verify_work")):
+                    py_valid_streak+=1
+                else:
+                    py_valid_streak=0
                 repeat_skips=repeat_skips+1 if compact_result.startswith("Đã bỏ qua hành động lặp") else 0
                 if bad and compact_result[:80]==last_reject:
                     reject_streak+=1

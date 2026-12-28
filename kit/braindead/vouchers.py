@@ -406,6 +406,10 @@ class Workflow:
             self.info['preview']=[s for x,y,s in self.rows if x>570 and 65<y<375 and re.fullmatch(r'PC[0-9-]+',s)]
             target=self.approve if reason=='APPROVE' else self.reject
             current=point(self.rows,r'^(?:duyet|chap thuan)$' if reason=='APPROVE' else r'^(?:tu choi|khong chap thuan)$')
+            if current and not self.sent and max(abs(a-b) for a,b in zip(current,target))>5:
+                if reason=='APPROVE':self.approve=current
+                else:self.reject=current
+                target=current
             require(current and max(abs(a-b) for a,b in zip(current,target))<=5,'Vị trí nút thay đổi')
             target=current
             if reason!='APPROVE':

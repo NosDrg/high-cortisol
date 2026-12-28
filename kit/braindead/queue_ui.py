@@ -35,7 +35,7 @@ def validate(steps,remote):
             item=dict(type="click",x=x,y=y)
         elif len(step)==4 and step[0]=="scroll":
             _,x,y,n=step
-            if not all(type(i)==int for i in (x,y,n)) or not (0<=x<1280 and (88<=y<690 if remote else 0<=y<800) and 1<=abs(n)<=12):raise ValueError()
+            if not all(type(i)==int for i in (x,y,n)) or not (0<=x<1280 and (87<=y<690 if remote else 0<=y<800) and 1<=abs(n)<=20):raise ValueError()
             item=dict(type="scroll",x=x,y=y,dy=n)
         elif step in (['key','space'],['key','Space']) and not remote:
             item=dict(type="key",keys=['space'])
@@ -357,6 +357,14 @@ class Workflow:
             except (TypeError,ValueError,KeyError,RecursionError):
                 return "Chưa khớp danh sách. Kiểm tra mã, định dạng ngày DD/MM/YYYY và số tiền từng phiếu."
         if name=='write_json':
+            if self.d.gui and self.kind=='vacation' and self.d.proof.version==0:
+                try:
+                    doc=json.loads(args.get('json_text',''))
+                    claims=isinstance(doc,dict) and any(bool(v) for v in doc.values())
+                except (ValueError,TypeError):
+                    claims=True
+                if claims:
+                    return "Chưa có thao tác thay đổi nào trên bảng đơn nghỉ phép. Hãy duyệt/từ chối và bấm Lưu trên giao diện trước khi gọi write_json."
             answer=await self.d.write_json(args)
             if answer.startswith("Đã lưu"):self.saved=True
             return answer

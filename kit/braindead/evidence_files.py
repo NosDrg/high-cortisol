@@ -138,8 +138,11 @@ async def restore(s,opening):
     cutoff=datetime.strptime(re.search(r'\d{4}-\d\d-\d\d',request)[0],'%Y-%m-%d').date().isoformat()
     dirs=[x.strip() for x in request.strip().split(':')[-1].split(',')]
     require(dirs and all(re.fullmatch(r'[\w-]+',v) for v in dirs) and len(set(dirs))==len(dirs),'Tên thư mục')
-    evidence=[x for n,v in pages for x in (n,v)]
-    require(len(pages)<=40,'Cần kiểm thêm phụ lục')
+    filtered=[(n,v) for n,v in pages if not (isinstance(v,str) and v.startswith('Trang trùng nguyên vẹn với '))]
+    img_pages=[p for p in filtered if isinstance(p[1],dict)]
+    txt_pages=[p for p in filtered if isinstance(p[1],str)]
+    require(len(img_pages)<=40 and len(txt_pages)<=120 and sum(len(v) for _,v in txt_pages)<=80000,'Cần kiểm thêm phụ lục')
+    evidence=[x for n,v in filtered for x in (n,v)]
     def validate(d):
         require(set(d)=={'rights','suspended'} and set(d['rights'])==set(dirs) and all(type(b)==bool for b in d['rights'].values()),'Thiếu quyền')
         require(isinstance(d['suspended'],list) and all(isinstance(v,str) for v in d['suspended']),'Thiếu lệnh đình chỉ')

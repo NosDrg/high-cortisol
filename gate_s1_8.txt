@@ -1,8 +1,0 @@
-﻿d4.doi-chieu-nhap-kho.s0100
-d4.doi-chieu-nhap-kho.s0102
-d4.xem-bao-cao.s0100
-d6.han-muc-cong-no.s0100
-d6.han-muc-cong-no.s0113
-d6.cong-tac-phi.s0100
-d1.dieu-chinh-ton-kho.s0100
-d5.don-hang-b2b.s0100

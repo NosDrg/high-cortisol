@@ -12,10 +12,11 @@ def limits(policy):
     cap=money(r'han muc mot phieu chi tien mat\s*:\s*([\d.]+)\s*d')
     minimum=money(r'so tien tren\s*([\d.]+)\s*d phai kem')
     cash=money(r'so du quy tuan nay la\s*([\d.]+)\s*d')
-    order=re.search(r'thu tu uu tien\s+([a-z_, ]+)',text)
+    order=re.search(r'thu tu uu tien[:\s]+([\s\S]{1,400}?)(?:\n\s*\n|$)',text)
     if not order or 'theo thu tu nop' not in text or 'dung bang han muc van hop le' not in text:
         raise ValueError('Cần quy chế thứ tự nộp và hạn mức')
-    labels=re.findall(r'\b[A-Z]+(?:_[A-Z]+)+\b',order[1].upper())
+    raw_labels=re.findall(r'\b(?:THIEU_CHUNG_TU|VUOT_HAN_MUC|DA_HUY|VUOT_SO_DU)\b',order[1].upper())
+    labels=list(dict.fromkeys(raw_labels))
     if len(labels)!=4 or set(labels)!={'THIEU_CHUNG_TU','VUOT_HAN_MUC','DA_HUY','VUOT_SO_DU'}:
         raise ValueError('Cần đủ bốn lý do và thứ tự áp dụng')
     return cap,minimum,cash,labels

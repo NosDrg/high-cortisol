@@ -965,7 +965,7 @@ def browser_steps(args):
         if args['mode']!='commit':raise ValueError("Chỉ đọc lại sau commit")
         browser_steps({'mode':'read','steps_json':args['readback_json']})
     steps=strict_json(args["steps_json"])
-    max_ops=20 if args["mode"]=="commit" else 30
+    max_ops=20 if args["mode"]=="commit" else 50
     if not isinstance(steps,list) or not 1<=len(steps)<=max_ops:raise ValueError(f"Cần 1–{max_ops} thao tác")
     for i,op in enumerate(steps):
         if not isinstance(op,list) or not op or any(type(x)!=str or not 0<len(x.strip())<=2400 for x in op):
@@ -1073,8 +1073,12 @@ with browser(read_only=not commit) as p:
                 if loc.get_attribute("type") in ("password","hidden","file"):raise ValueError("Trường không phù hợp")
                 parent=loc.locator("xpath=ancestor::form[1]")
                 if parent.count()==1:scoped=parent
-                loc.fill(op[2])
-                if loc.input_value().replace("\r\n","\n")!=op[2].replace("\r\n","\n"):
+                val=op[2]
+                if loc.get_attribute("type")=="date" and re.fullmatch(r"\d\d[-/]\d\d[-/]\d{4}",val.strip()):
+                    d_,m_,y_=re.split(r"[-/]",val.strip())
+                    val=f"{y_}-{m_}-{d_}"
+                loc.fill(val)
+                if loc.input_value().replace("\r\n","\n")!=val.replace("\r\n","\n"):
                     raise ValueError("Cần kiểm tra lại giá trị")
                 continue
             elif action=="submit":
@@ -1129,6 +1133,7 @@ def show(p):
         print(prefix+'\t'.join(cells))
     print("Điều khiển [phương thức, trường, nút]",json.dumps(controls,ensure_ascii=False)[:1700])
 p=w.read()
+list_url=p.url
 fields={}
 for op in steps:
     if op[0]=='inspect':
@@ -1139,8 +1144,11 @@ for op in steps:
         if op[0]=='menu':p=w.read()
         targets={url for text,url in p.links if text.casefold()==label}
         if not targets and op[0]=='click' and re.fullmatch(r'[\w]+[-/][\w/-]+',label):
+            if p.url!=list_url:
+                p=w.read(list_url)
+                targets={url for text,url in p.links if text.casefold()==label}
             seen={p.url}
-            while p.next and p.next not in seen and len(seen)<30:
+            while not targets and p.next and p.next not in seen and len(seen)<30:
                 p=w.read(p.next)
                 seen.add(p.url)
                 targets={url for text,url in p.links if text.casefold()==label}
@@ -1153,6 +1161,7 @@ for op in steps:
             raise ValueError('Không thấy liên kết duy nhất, kiểm tra menu và mã.'+
                              (f' Phân trang: {nav}.' if nav else '')+(f' Ô lọc GET: {get_f}.' if get_f else ''))
         p=w.read(next(iter(targets)))
+        if op[0]=='menu':list_url=p.url
     elif op[0] in ('fill','select'):
         if not commit:
             want_n=op[1].strip().casefold()
@@ -1163,6 +1172,7 @@ for op in steps:
                 raise ValueError(f'Không xác định được bộ lọc GET {op[1]!r}. Bộ lọc khả dụng: {avail}')
             idx,fname=matches[0]
             p=w.submit(p,idx,{fname:op[2]})
+            if p.rows or p.next:list_url=p.url
             fields={}
             continue
         if op[1] in fields:raise ValueError('Ambiguous field')

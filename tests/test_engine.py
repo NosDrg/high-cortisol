@@ -56,6 +56,62 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(record["extra"]["status"],"time_budget")
         self.assertTrue(record["extra"].get("model_timeout"))
 
+    async def test_transient_401_none_key_retries_but_real_401_fails_fast(self):
+        import time
+        from unittest.mock import patch
+        class AuthErr(Exception):
+            status_code=401
+        ok_resp=resp("finish",'{"summary":"ok"}',"ok401")
+        self.create.side_effect=[AuthErr("Incorrect API key provided: none"),ok_resp]
+        engine=self.engine()
+        engine.deadline=time.monotonic()+120
+        with patch("braindead.engine.asyncio.sleep",new=AsyncMock()):
+            got=await engine.complete({"model":MODELS[0],"messages":[]})
+        self.assertIs(got,ok_resp)
+        self.assertEqual(self.create.await_count,2)
+
+        self.create.reset_mock()
+        self.create.side_effect=[AuthErr("Invalid API key sk-bad")]
+        with self.assertRaises(AuthErr):
+            await engine.complete({"model":MODELS[0],"messages":[]})
+        self.assertEqual(self.create.await_count,1)
+
+    async def test_d3_valid_structure_loop_nudges_finish(self):
+        self.create.side_effect=[
+            resp("python",'{"code":"print(1)"}'),
+            resp("python",'{"code":"print(2)"}'),
+            resp("finish",'{"summary":"done"}',"ok_nudge"),
+        ]
+        self.env.exec.side_effect=[result("1"),result("2"),result("OUTPUT_OK")]
+        engine=self.engine()
+        engine.delivery.checked="valid_structure"
+        await engine.run()
+        record=json.loads((self.folder/"trajectory.json").read_text(encoding="utf8"))
+        self.assertEqual(record["extra"]["status"],"finished")
+        last_msgs=self.create.await_args_list[-1].kwargs["messages"]
+        self.assertTrue(any("valid_structure" in str(m.get("content","")) for m in last_msgs))
+
+    def test_compact_prunes_old_images_and_bulky_tools_but_keeps_errors(self):
+        from braindead.engine import compact
+        img={"type":"image_url","image_url":{"url":"data:image/png;base64,AAA"}}
+        long_ok="A"*4000
+        long_err="Chưa thực hiện. "+"E"*4000
+        hist=[
+            [{"role":"tool","content":[{"type":"text","text":"old pic"},img]}],
+            [{"role":"tool","content":long_ok}],
+            [{"role":"tool","content":long_err}],
+            [{"role":"tool","content":"turn3"}],
+            [{"role":"tool","content":"turn4"}],
+            [{"role":"tool","content":"turn5"}],
+            [{"role":"tool","content":[{"type":"text","text":"new pic"},img]}],
+        ]
+        out=compact(hist,limit=999999,keep_images=4)
+        self.assertIn("[ảnh lượt cũ đã ẩn]",str(out[0]["content"]))
+        self.assertIn("[đã rút gọn]",out[1]["content"])
+        self.assertLess(len(out[1]["content"]),1500)
+        self.assertEqual(out[2]["content"],long_err)
+        self.assertIsInstance(out[-1]["content"],list)
+
     async def test_guardrails(self):
         c=Container(self.env,"test")
         for tool, args in [("shell",{"command":"cat /tests/x"}),("view_image",{"path":"/etc/name.png"}),

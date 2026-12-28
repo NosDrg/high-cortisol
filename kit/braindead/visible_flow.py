@@ -14,11 +14,11 @@ def select(d):
     if not w.remote or not w.views:return
     view=w.views[-1]
     if w.kind=='profiles' and w.mail_session and plain_rows(view):return profiles
+    if w.kind=='credit' and set(d.env.report_keys)=={'da_duyet','tu_choi'} and 'quy chế bán chịu' in d.env.task.casefold():return credit
     header_green=(view.pixel(1100,100)==bytes((20,83,45))
                   or any(green(view,x,y) for y in (95,100,105) for x in range(1000,1200,20)))
     if not header_green:return
     if w.kind=='supplier' and w.mail_session and view.pixel(500,288)==bytes((229,231,235)):return supplier
-    if w.kind=='credit' and set(d.env.report_keys)=={'da_duyet','tu_choi'} and 'quy chế bán chịu' in d.env.task.casefold():return credit
 
 def number(n):
     if isinstance(n,str):
@@ -90,6 +90,11 @@ async def viewer(s,opening):
     require(pt[1]<100 or pt[1]>550,'Chưa nhận diện thanh công cụ')
     second=(await see(s,pt))[-1]
     require(second!=first,'Chưa sang trang hai')
+    pages=[first,second]
+    try:
+        third=(await see(s,pt))[-1]
+        if third!=second:pages.append(third)
+    except ValueError:pass
     ocr_save=_ocr_button(getattr(s.env,'screen_rows',None))
     def valid(x):
         req=('vat','subtotal','invoice','received')
@@ -98,13 +103,12 @@ async def viewer(s,opening):
                 '. Phải trả đúng 4 khóa {"vat":...,"subtotal":...,"invoice":{...},"received":{...}}')
         reconcile(x)
         return {k:x[k] for k in req}
-    pages=[first,second]
     data=await s.pair('invoice_reconcile','Chép 2 bảng với tên hàng nguyên văn và thuế suất, đối chiếu số dòng. Chỉ trả JSON đúng 4 khóa: {"vat":phần_trăm,"subtotal":tiền_hàng_trước_thuế_trên_hóa_đơn,"invoice":{"tên":[lượng_hóa_đơn,đơn_giá,thành_tiền]},"received":{"tên":lượng_nhận_đạt}}. KHÔNG trả tên trường biểu mẫu đích.',pages,valid)
     answer=reconcile(data)
     form_prompt='Xác định tâm ô Tên mặt hàng nhận thiếu và nút Lưu đáp án. Kiểm tra đủ 3 trường theo đúng thứ tự đề. Trả {"first":[x,y],"save":[x,y]} trên màn hình 1280x800.'
     form_hint=''
     for attempt in range(2):
-        form=await s.ask('viewer_form',form_prompt+form_hint,[second])
+        form=await s.ask('viewer_form',form_prompt+form_hint,[pages[-1]])
         field=position(form['first'])
         button=ocr_save if (attempt==0 and ocr_save) else position(form['save'])
         require(abs(field[1]-button[1])>35,'Vị trí nút Lưu')

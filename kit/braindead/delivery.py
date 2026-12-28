@@ -452,8 +452,9 @@ class Delivery:
             point = (args.get("x"),args.get("y"))
             if self.same_screen and self.last_click == point:
                 self.blocked_click = True
+                extra = " Nếu đã thấy thông báo lưu thành công, hãy gọi finish ngay thay vì bấm lại." if (not self.env.artifacts and self.proof.ready(True)) else ""
                 return ("Chưa thể nhấp lại cùng tọa độ. Ảnh đã không đổi. Xem lại các mốc lưới, "
-                        "xác định vùng nhập hoặc nút trên ảnh gần nhất, chọn cách khác.")
+                        "xác định vùng nhập hoặc nút trên ảnh gần nhất, chọn cách khác." + extra)
             self.last_click = point
         elif name == "gui":
             self.last_click = None

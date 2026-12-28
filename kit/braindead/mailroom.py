@@ -1107,9 +1107,9 @@ def sales_plan(data,requested,today,requires_mail,proof=None):
     for key,item in requested['requests'].items():
         company,customer,address,oldgroup=clients[key][:4]
         message=item['mail']
-        if message not in data['mail'] or address.casefold() not in re.findall(
-                r'[\w.+-]+@[\w.-]+',str(data['mail'][message]).casefold()):
-            raise ValueError('Mã thư không khớp email khách')
+        found_emails=re.findall(r'[\w.+-]+@[\w.-]+',str(data['mail'].get(message,'')).casefold())
+        if message not in data['mail'] or address.casefold() not in found_emails:
+            raise ValueError(f'Mã thư {message} không khớp email khách {customer} (cần {address}, thư có {found_emails or "không có"})')
         group=item.get('group') or oldgroup
         col={'Lẻ':3,'Đại lý':4,'Dự án':5}[group]
         number,appendix=bind_order(message,data['mail'][message],notes,item,today)

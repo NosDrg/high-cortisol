@@ -328,6 +328,69 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         # Leading-zero IDs/MSTs stay strings and are not coerced to int
         self.assertEqual(_canon("0106112201"),"0106112201")
 
+    def test_v210_voucher_priority_and_static_list_url(self):
+        from braindead.voucher_rules import limits
+        from braindead.web_session import _STATIC_ACTIONS
+        pol=("Hạn mức một phiếu chi tiền mặt: 15.000.000đ. Số tiền trên 5.000.000đ phải kèm chứng từ. "
+             "Số dư quỹ tuần này là 14.970.000đ. Xét theo thứ tự nộp, đúng bằng hạn mức vẫn hợp lệ. "
+             "Thứ tự ưu tiên: DA_HUY > THIEU_CHUNG_TU > VUOT_HAN_MUC > VUOT_SO_DU.")
+        cap,minimum,cash,labels=limits(pol)
+        self.assertEqual((cap,minimum,cash),(15000000,5000000,14970000))
+        self.assertEqual(labels,["DA_HUY","THIEU_CHUNG_TU","VUOT_HAN_MUC","VUOT_SO_DU"])
+        # Single-line numbered and multi-line numbered priority lists
+        base=("Hạn mức một phiếu chi tiền mặt: 15.000.000đ. Số tiền trên 5.000.000đ phải kèm chứng từ. "
+              "Số dư quỹ tuần này là 14.970.000đ. Xét theo thứ tự nộp, đúng bằng hạn mức vẫn hợp lệ. ")
+        self.assertEqual(limits(base+"Thứ tự ưu tiên: 1. THIEU_CHUNG_TU, 2. VUOT_HAN_MUC, 3. DA_HUY, 4. VUOT_SO_DU")[3],
+                         ["THIEU_CHUNG_TU","VUOT_HAN_MUC","DA_HUY","VUOT_SO_DU"])
+        self.assertEqual(limits(base+"Thứ tự ưu tiên:\n1. VUOT_SO_DU\n2. DA_HUY\n3. THIEU_CHUNG_TU\n4. VUOT_HAN_MUC")[3],
+                         ["VUOT_SO_DU","DA_HUY","THIEU_CHUNG_TU","VUOT_HAN_MUC"])
+        self.assertIn("if p.rows or p.next:list_url=p.url",_STATIC_ACTIONS)
+
+    async def test_v210_support_keeps_newest_recent_frames_and_restore_over_40_text_pages(self):
+        from braindead import evidence_files
+        env,d,p,g=setup("Xem chung tu")
+        d.gui=True
+        env.artifacts=[]
+        imgs=[{"type":"image_url","image_url":{"url":f"data:image/png;base64,IMG{i}"}} for i in range(10)]
+        g.source_images=[imgs[0],imgs[1]]
+        for im in imgs[2:8]:
+            g.recent.append(im)
+        d.proof.record([{"type":"type"}], [imgs[2]])
+        d.proof.record([{"type":"click"}], [imgs[8]])
+        env.call=AsyncMock(return_value=[imgs[9]])
+        await g.dispatch(p,"finish",END,4,100)
+        self.assertIsNotNone(g.pending)
+        support_imgs=g.pending[4]
+        # Newest recent frames imgs[7] and imgs[6] must be retained (never sliced off)
+        self.assertIn(imgs[7],support_imgs)
+        self.assertIn(imgs[6],support_imgs)
+
+        # restore() handles >40 text/deduped pages without failing 'Cần kiểm thêm phụ lục'
+        pages=[("yeu_cau.txt","Ngày 2026-05-01 thư mục: phong_a")]+[(f"log_{i}.pdf",f"text {i}") for i in range(55)]
+        fake_s=N(pair=AsyncMock(return_value={"rights":{"phong_a":True},"suspended":[]}),
+                 script=AsyncMock(return_value={"bad":[],"chain":["g1.tar.gz"],"files":{"a":"1"}}),
+                 watch=lambda *_:None,save=AsyncMock())
+        with patch("braindead.evidence_files.docs",new=AsyncMock(return_value=pages)):
+            await evidence_files.restore(fake_s,[])
+        fake_s.save.assert_awaited_once()
+
+        # restore() enforces 80,000-char cap for dense text PDFs
+        dense=[("yeu_cau.txt","Ngày 2026-05-01 thư mục: phong_a")]+[(f"log_{i}.pdf","X"*2500) for i in range(40)]
+        with patch("braindead.evidence_files.docs",new=AsyncMock(return_value=dense)):
+            with self.assertRaises(ValueError):
+                await evidence_files.restore(fake_s,[])
+
+        # vacation write_json blocks when only scroll occurred (proof.version == 0) and non-empty decisions claimed
+        from braindead.queue_ui import Workflow
+        env2,d2,p2,g2=setup("duyet don nghi phep nhan su")
+        d2.gui=True
+        wf=Workflow(d2,generic=False)
+        wf.kind="vacation"
+        d2.interacted=True
+        d2.proof.record([{"type":"scroll","dy":6}],[imgs[0]])
+        msg=await wf.call("write_json",{"json_text":'{"da_duyet":["NP-1"],"tu_choi":{}}'})
+        self.assertIn("Chưa có thao tác thay đổi nào",msg)
+
     async def test_require_catalog_before_submission(self):
         from braindead.packet import check_catalog,parse_catalog
         task=('Lấy mã loại và tên tệp nộp bắt buộc của các tài liệu trong /app/cases/ từ Hộp thư. '
