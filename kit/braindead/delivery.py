@@ -560,7 +560,10 @@ class Delivery:
             if err_key in self._excel_guard_seen:
                 return None
             self._excel_guard_seen.add(err_key)
-            return f"Chưa thể kết thúc (kiểm tra Excel gặp lỗi): {info['guard_error'][:200]}. Hãy kiểm tra lại tệp .xlsx rồi gọi finish."
+            ge = str(info["guard_error"])
+            if any(tok in ge for tok in ("BadZipFile", "ParseError", "KeyError", "workbook.xml", "zip")):
+                return f"Chưa thể kết thúc (kiểm tra Excel): Tệp Excel hỏng hoặc không đọc được, hãy ghi lại bằng openpyxl/save hợp lệ ({ge[:140]})."
+            return f"Chưa thể kết thúc (kiểm tra Excel gặp lỗi): {ge[:200]}. Hãy kiểm tra lại tệp .xlsx rồi gọi finish."
         h = info.get("hash")
         if not h or h in self._excel_guard_seen:
             return None

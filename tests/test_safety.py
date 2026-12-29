@@ -1088,3 +1088,77 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         err=await g.dispatch(p,"browser_step",{"mode":"commit","steps_json":'[["menu","Hàng hóa"],["fill","gia","100"]]',"readback_json":'[["menu","Hàng hóa"]]'},10,200)
         self.assertIn("Sai thao tác trang",err)
         self.assertNotIn("Chỉ đọc lại sau commit",err)
+
+    async def test_v224c_vnpt_reasoning_helper_and_5xx_retry(self):
+        from braindead import engine
+        # 1. v-flash / v-swift never receive reasoning_effort and receive extra_body.chat_template_kwargs.enable_thinking
+        for m in ("vnpt/v-flash","vnpt/v-swift"):
+            req={"model":m,"max_tokens":2048,"reasoning_effort":"low"}
+            engine._apply_reasoning(req,m,think=False)
+            self.assertNotIn("reasoning_effort",req)
+            self.assertEqual(req["extra_body"]["chat_template_kwargs"]["enable_thinking"],False)
+            engine._apply_reasoning(req,m,think=True)
+            self.assertNotIn("reasoning_effort",req)
+            self.assertEqual(req["extra_body"]["chat_template_kwargs"]["enable_thinking"],True)
+            self.assertGreaterEqual(req["max_tokens"],8192)
+        # 2. v-pro with think=True gets valid reasoning_effort & max_tokens>=8192 and strips chat_template_kwargs
+        req_p={"model":"vnpt/v-pro","max_tokens":3200,"extra_body":{"chat_template_kwargs":{"enable_thinking":False}}}
+        engine._apply_reasoning(req_p,"vnpt/v-pro",think=True,effort="low")
+        self.assertIn(req_p["reasoning_effort"],("low","medium","xhigh"))
+        self.assertGreaterEqual(req_p["max_tokens"],8192)
+        self.assertNotIn("extra_body",req_p)
+        engine._apply_reasoning(req_p,"vnpt/v-pro",think=False)
+        self.assertNotIn("reasoning_effort",req_p)
+        # 3. Engine.complete retries transient 503 without aborting immediately
+        import time as _t
+        class Err503(Exception):
+            status_code=503
+        calls={"n":0}
+        async def fake_create(**kw):
+            calls["n"]+=1
+            if calls["n"]==1:raise Err503("Service Unavailable")
+            return "OK_AFTER_503"
+        eng=object.__new__(engine.Engine)
+        eng.deadline=_t.monotonic()+120
+        eng.models=["vnpt/v-pro","vnpt/v-flash"]
+        eng.trace={"extra":{}}
+        eng.client=N(chat=N(completions=N(create=fake_create)))
+        with patch("braindead.engine.request_slot",AsyncMock()),patch("asyncio.sleep",AsyncMock()):
+            out=await eng.complete({"model":"vnpt/v-pro","messages":[]})
+        self.assertEqual(out,"OK_AFTER_503")
+        self.assertEqual(calls["n"],2)
+
+    async def test_v225_length_retry_corrupt_xlsx_and_early_stop_fixes(self):
+        import time as _t
+        from braindead import engine, delivery, sales, vouchers, leave_ui
+        # 1. finish_reason=='length' triggers one retry with max_tokens>=8192 and lowered reasoning
+        seen_reqs=[]
+        async def fake_len(**kw):
+            seen_reqs.append(dict(kw))
+            if len(seen_reqs)==1:
+                return N(choices=[N(finish_reason="length",message=N(content="",tool_calls=[]))])
+            return N(choices=[N(finish_reason="stop",message=N(content="ok",tool_calls=[]))])
+        eng=object.__new__(engine.Engine)
+        eng.deadline=_t.monotonic()+120
+        eng.models=["vnpt/v-pro","vnpt/v-flash"]
+        eng.trace={"extra":{}}
+        eng.client=N(chat=N(completions=N(create=fake_len)))
+        with patch("braindead.engine.request_slot",AsyncMock()):
+            res=await eng.complete({"model":"vnpt/v-pro","max_tokens":3200,"messages":[]})
+        self.assertEqual(res.choices[0].finish_reason,"stop")
+        self.assertEqual(len(seen_reqs),2)
+        self.assertGreaterEqual(seen_reqs[1]["max_tokens"],8192)
+        self.assertEqual(seen_reqs[1]["reasoning_effort"],"low")
+
+        # 2. check_excel_guard() rejects corrupt .xlsx (BadZipFile) with clear actionable message
+        env,d,p,g=setup("Ghi kết quả vào /app/output/bang_luong.xlsx")
+        env.artifacts=["/app/output/bang_luong.xlsx"]
+        env._exec=AsyncMock(return_value=json.dumps({"hash":"bad123","guard_error":"BadZipFile: File is not a zip file"}))
+        msg=await d.check_excel_guard(5)
+        self.assertIn("Tệp Excel hỏng hoặc không đọc được",msg)
+
+        # 3. sales._WRITE includes @lineno on STOP TimeoutError & broadened field selectors; leave_ui _header_ok & vouchers tolerance
+        self.assertIn("f'@{ln}'",sales._WRITE)
+        self.assertIn("productCode",sales._WRITE)
+        self.assertIn("def _header_ok",open("kit/braindead/leave_ui.py",encoding="utf-8").read())
+        self.assertIn("abs(current[1]-target[1])<=36",open("kit/braindead/vouchers.py",encoding="utf-8").read())

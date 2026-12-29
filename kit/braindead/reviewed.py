@@ -83,8 +83,8 @@ class Session:
             req=dict(model=model,messages=msgs,tools=[tool],
                 stream=False,tool_choice='required',parallel_tool_calls=False,
                 max_tokens=2000 if self._last_timeout else 4000,temperature=0.1,timeout=min(65,self.time_left()-5))
-            if self._last_timeout:
-                req['reasoning_effort']='low'
+            from .engine import _apply_reasoning
+            _apply_reasoning(req,req['model'],think=(attempt==0 and 'v-pro' in req['model']),effort='low')
             try:
                 response=await self.e.complete(req)
             except Exception as ex:

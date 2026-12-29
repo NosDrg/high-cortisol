@@ -249,10 +249,12 @@ def spa_order(p,key,r):
     ack(key+'/order')
     for sku,qty,price in r['lines']:
         if any(sku in row for row in rows()):raise ValueError('Đã có mã hàng')
-        if not p.locator('[name="sku"]:visible').count():click(p,r'^\+?\s*Thêm (?:dòng|mặt) hàng$')
-        fill(p,['sku'],sku)
-        fill(p,['qty','quantity'],qty)
-        fill(p,['price','unitPrice'],price)
+        if not p.locator('[name="sku"]:visible,[name="productCode"]:visible,[name="ma_hang"]:visible').count():
+            click(p,r'^\+?\s*Thêm (?:dòng|mặt) hàng$')
+            p.wait_for_timeout(250)
+        fill(p,['sku','productCode','ma_hang'],sku)
+        fill(p,['qty','quantity','so_luong'],qty)
+        fill(p,['price','unitPrice','unit_price','don_gia'],price)
         click_once(p,r'^Thêm$')
         p.wait_for_timeout(500)
         goto(p,nav)
@@ -280,5 +282,7 @@ try:
         with browser() as page:execute(page)
     else:execute(None)
 except Exception as exc:
-    print('STOP '+type(exc).__name__+' '+(str(exc)[:95] if type(exc)==ValueError else ''))
+    import traceback as _tb
+    ln=_tb.extract_tb(exc.__traceback__)[-1].lineno if exc.__traceback__ else 0
+    print('STOP '+type(exc).__name__+' '+(str(exc)[:95] if type(exc)==ValueError else f'@{ln}'))
 '''

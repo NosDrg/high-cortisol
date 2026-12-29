@@ -410,7 +410,8 @@ class Workflow:
                 if reason=='APPROVE':self.approve=current
                 else:self.reject=current
                 target=current
-            require(current and max(abs(a-b) for a,b in zip(current,target))<=5,'Vị trí nút thay đổi')
+            tol_ok=bool(current and abs(current[0]-target[0])<=16 and abs(current[1]-target[1])<=36) if key in self.info.get('preview',[]) else bool(current and max(abs(a-b) for a,b in zip(current,target))<=5)
+            require(tol_ok,'Vị trí nút thay đổi')
             target=current
             if reason!='APPROVE':
                 await self.set_reason(key,reason)

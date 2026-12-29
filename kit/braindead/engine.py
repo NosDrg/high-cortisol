@@ -114,6 +114,28 @@ def trace_text(result):
     return clip(str(result),3000)
 
 
+def _apply_reasoning(req, model, think=False, effort="low"):
+    if "v-pro" in str(model or ""):
+        eb = req.get("extra_body")
+        if isinstance(eb, dict) and "chat_template_kwargs" in eb:
+            eb = {k: v for k, v in eb.items() if k != "chat_template_kwargs"}
+            if eb:
+                req["extra_body"] = eb
+            else:
+                req.pop("extra_body", None)
+        if think:
+            req["reasoning_effort"] = effort if effort in ("low", "medium", "xhigh") else "low"
+            req["max_tokens"] = max(req.get("max_tokens", 0), 8192)
+        else:
+            req.pop("reasoning_effort", None)
+    else:
+        req.pop("reasoning_effort", None)
+        req["extra_body"] = {**(req.get("extra_body") or {}), "chat_template_kwargs": {"enable_thinking": bool(think)}}
+        if think:
+            req["max_tokens"] = max(req.get("max_tokens", 0), 8192)
+    return req
+
+
 class Engine:
     def __init__(self, *, client, models, environment, instruction, logs, context,
                  session=None, secret=None, budget=575, max_steps=24, general_only=False):
@@ -214,12 +236,24 @@ class Engine:
         # A 429 is temporary backpressure. Retry this call without redoing tool actions.
         cur = dict(params)
         retried_timeout = False
+        retried_length = False
         retried_401 = 0
         for attempt in range(5):
             try:
                 await request_slot(self.deadline)
                 timeout = max(1, min(85, self.deadline - time.monotonic() - 3))
-                return await self.client.chat.completions.create(**dict(cur, timeout=timeout))
+                resp = await self.client.chat.completions.create(**dict(cur, timeout=timeout))
+                ch = resp.choices[0] if getattr(resp, "choices", None) else None
+                if ch is not None and getattr(ch, "finish_reason", None) == "length" and not retried_length and self.deadline - time.monotonic() > 14:
+                    msg = getattr(ch, "message", None)
+                    tcs = getattr(msg, "tool_calls", None) or []
+                    empty_or_trunc = (not str(getattr(msg, "content", "") or "").strip()) or bool(tcs)
+                    if empty_or_trunc:
+                        retried_length = True
+                        cur["max_tokens"] = max(cur.get("max_tokens", 0), 8192)
+                        _apply_reasoning(cur, cur.get("model", ""), think=("v-pro" in str(cur.get("model") or "")), effort="low")
+                        continue
+                return resp
             except Exception as exc:
                 if (getattr(exc, "status_code", None) == 401 or type(exc).__name__ == "AuthenticationError"):
                     if "Incorrect API key provided: none" in str(exc) and retried_401 < 2:
@@ -236,7 +270,7 @@ class Engine:
                         by_name = {m.rsplit("/", 1)[-1]: m for m in self.models}
                         cur["model"] = by_name.get("v-flash", self.models[-1] if len(self.models) > 1 else cur["model"])
                         cur["max_tokens"] = min(cur.get("max_tokens", 2048), 2048)
-                        cur["reasoning_effort"] = "low"
+                        _apply_reasoning(cur, cur["model"], think=False)
                         msgs = cur.get("messages")
                         if isinstance(msgs, list):
                             if len(msgs) > 6:
@@ -254,7 +288,14 @@ class Engine:
                             cur["messages"] = trimmed
                         continue
                     raise
-                if getattr(exc, "status_code", None) != 429 or attempt >= 4:
+                status = getattr(exc, "status_code", None)
+                if status in (500, 502, 503) and attempt < 4 and not context_error(exc) and not re.search(r"invalid_request|bad_request", str(exc), re.I):
+                    delay = (3, 6, 12, 20)[attempt]
+                    if self.deadline - time.monotonic() <= delay + 12:
+                        raise
+                    await asyncio.sleep(delay)
+                    continue
+                if status != 429 or attempt >= 4:
                     raise
                 headers = getattr(getattr(exc, "response", None), "headers", {}) or {}
                 try:
@@ -521,6 +562,7 @@ class Engine:
             params=dict(model=model,messages=messages,tools=tools,stream=False,
                         tool_choice="required",parallel_tool_calls=False,max_tokens=4608,
                         temperature=0.4 if stale or self.delivery.blocked_click else 0.15,timeout=min(85,remaining-3))
+            _apply_reasoning(params,params["model"],think=("v-pro" in params["model"]))
             reviewing=self.gate.pending is not None
             if reviewing:
                 model=by_name.get("v-pro",model)
@@ -529,6 +571,7 @@ class Engine:
                 tools=params["tools"]
             if retry_visual and 'v-flash' in by_name:
                 params['model']=model=by_name['v-flash']
+                _apply_reasoning(params,params['model'],think=False)
             retry_visual=False
             try:
                 r=await self.complete(params)

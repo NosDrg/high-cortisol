@@ -164,8 +164,12 @@ def modal(s,choice):
         return True
     return False
 
+def _header_ok(s, rect, expected):
+    exp = plain(expected)
+    return any(exp in plain(ocr(s,rect,lang,7,scale)) for lang,scale in [("vie+eng",4),("vie",3),("eng",5)])
+
 def roster(s):
-    require(matches(s,(194,10,120,18),"Phòng") and matches(s,(988,10,181,18),"Trạng thái"),"header")
+    require(_header_ok(s,(194,8,120,21),"Phòng") and _header_ok(s,(988,8,181,21),"Trạng thái"),"header")
     require(matches(s,(16,401,65,24),"Duyệt") and matches(s,(484,401,74,24),"Từ chối"),"buttons")
     occupied = [n for n in range(1,19) if max(area(s,12,y(n)+1,174,18))-min(area(s,12,y(n)+1,174,18))>60]
     require(occupied and occupied==list(range(1,len(occupied)+1)) and len(occupied)<18,"table")

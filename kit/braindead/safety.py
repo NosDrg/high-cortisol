@@ -364,9 +364,11 @@ class Gate:
                      'decision_json':{'type':'string','description':'Chuỗi JSON chỉ có các trường được yêu cầu cho thao tác này, đọc từ ảnh cuối.'},
                      'verdict':{'type':'string','enum':['match','conflict','unknown']}},
                     ['evidence','decision_json','verdict'])
-        return dict(model=model,messages=[{"role":"system","content":system},
+        from .engine import _apply_reasoning
+        req=dict(model=model,messages=[{"role":"system","content":system},
                     {"role":"user","content":evidence}],tools=[tool],tool_choice="required",
                     stream=False,parallel_tool_calls=False,max_tokens=3200,temperature=0.05)
+        return _apply_reasoning(req,model,think=("v-pro" in str(model or "")))
 
     async def application(self,fn,args,value):
         self.observe(fn,value,args.get('note','') if isinstance(args,dict) else '')
