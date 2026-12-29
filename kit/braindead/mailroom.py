@@ -844,7 +844,8 @@ class Workflow:
         if len(expired)!=len(set(expired)) or len(missing)!=len(set(missing)):
             raise ValueError('Lặp mã loại')
         if set(missing)&set(valid) or not set(expired)<=set(missing) or not all(
-                re.fullmatch(r'[A-Z0-9_-]{2,18}',key) for key in [*valid,*expired,*missing]):
+                isinstance(key,str) and 2<=len(key)<=18 and all(ch.isupper() or ch.isdigit() or ch in '_-' for ch in key)
+                for key in [*valid,*expired,*missing]):
             raise ValueError('Kiểm tra lại các mã loại đủ và thiếu')
         if not valid and not missing:raise ValueError('Chưa có dữ liệu')
         copies={}

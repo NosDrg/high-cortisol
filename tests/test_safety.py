@@ -1343,3 +1343,16 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         from braindead import sales
         self.assertIn(r"^\+?\s*Thêm\b",sales._WRITE)
         self.assertIn('button[type="submit"]:visible',sales._WRITE)
+
+    def test_plan_tender_accepts_vietnamese_uppercase_doc_codes(self):
+        from braindead.mailroom import Workflow
+        env,d,p,g=setup("hồ sơ dự thầu /app/output/answer.json")
+        wf=Workflow(d)
+        wf.kind="tender"
+        wf.data={"mail":{"M-401":["Thư mời thầu","body"]},"docs":{"a.pdf":"h1","b.pdf":"h2"}}
+        wf.plan_tender({"original":"M-401","valid":{"GPKD":["a.pdf","01_GPKD.pdf"],"HĐTT":["b.pdf","02_HDTT.pdf"]},
+                        "expired":["BCTC"],"missing":["BCTC"],"duplicates":[]})
+        self.assertEqual(wf.reports["hop_le"],["GPKD","HĐTT"])
+        with self.assertRaises(ValueError):
+            wf.plan_tender({"original":"M-401","valid":{"hdtt":["a.pdf","01.pdf"]},
+                            "expired":[],"missing":[],"duplicates":[]})
