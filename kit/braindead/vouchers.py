@@ -51,6 +51,25 @@ async def cell_text(env,x,y,w,h):
     return (await env._exec(program(params+_CELL,isolated=True),seconds=12)).strip()
 
 
+_BUTTON_OCR=r"""
+import os,statistics,subprocess
+raw=subprocess.check_output(['convert',path,'-crop',crop,'+repage','-colorspace','Gray','-depth','8','gray:-'],timeout=4)
+invert=['-negate'] if raw and statistics.median(raw)<165 else []
+buf=subprocess.check_output(['convert',path,'-crop',crop,'+repage',*invert,'-resize','350%','-colorspace','Gray',
+      '-contrast-stretch','0.5%x0.5%','-bordercolor','white','-border','14','png:-'],timeout=4)
+print(subprocess.check_output(['tesseract','stdin','stdout','-l','vie+eng','--psm','7'],input=buf,
+      env={**os.environ,'OMP_THREAD_LIMIT':'1'},timeout=5,stderr=subprocess.DEVNULL).decode('utf8','replace').strip())
+"""
+
+
+async def button_text(env,x,y,w,h):
+    from .actions import program
+    path=env.screen_path
+    require(path and re.fullmatch(r'/tmp/t2-view-[\w-]+\.png',path) and 0<=x<x+w<=1280 and 0<=y<y+h<=800,'Vị trí nút ngoài màn hình')
+    params='path='+repr(path)+'\ncrop='+repr(f'{w}x{h}+{x}+{y}')+'\n'
+    return (await env._exec(program(params+_BUTTON_OCR,isolated=True),seconds=12)).strip()
+
+
 async def locate_controls(env,key):
     from .actions import program
     from .voucher_rules import classic_edges,check_classic
@@ -147,8 +166,9 @@ class Workflow:
         self.previews={}
         self.split=point(self.rows,r'^trang thai$')[0]+51
         require(380<self.split<690,'Vị trí bảng không phù hợp')
-        self.approve=point(self.rows,r'^(?:duyet|chap thuan)$')
-        self.reject=point(self.rows,r'^(?:tu choi|khong chap thuan)$')
+        panel=[(x,y,t) for x,y,t in self.rows if x>850]
+        self.approve=point(panel,r'^(?:duyet|chap thuan)$')
+        self.reject=point(panel,r'^(?:tu choi|khong chap thuan)$')
         require(self.approve and self.reject and self.approve[0]>900 and self.approve[1]<self.reject[1],'Thiếu nút')
         for key in self.scope:
             await self.select_cash(key,True)
@@ -387,12 +407,32 @@ class Workflow:
         value=await cell_text(self.env,self.reject[0]-87,self.combo[1]-9,158,18)
         require(normalize_label(value)==normalize_label(reason),'Sai lý do vừa chọn')
 
+    async def find_cash_button(self,reason,target):
+        pat=r'^(?:duyet|chap thuan)$' if reason=='APPROVE' else r'^(?:tu choi|khong chap thuan)$'
+        loose=r'\b(?:duyet|chap thuan)\b' if reason=='APPROVE' else r'\b(?:tu choi|khong chap thuan)\b'
+        panel=[(x,y,t) for x,y,t in self.rows if x>850]
+        for rx in (pat,loose):
+            matches=[(x,y) for x,y,t in panel if re.search(rx,plain(t))]
+            if len(matches)==1:return matches[0]
+            if len(matches)>1 and target:
+                near=[(x,y) for x,y in matches if abs(x-target[0])<=16 and abs(y-target[1])<=36]
+                if len(near)==1:return near[0]
+        if target and self.env.screen_path and re.fullmatch(r'/tmp/t2-view-[\w-]+\.png',self.env.screen_path):
+            x,y=max(0,target[0]-80),max(0,target[1]-18)
+            w,h=min(160,1280-x),min(36,800-y)
+            try:
+                txt=await button_text(self.env,x,y,w,h)
+                if re.search(loose,plain(txt)):return target
+            except ERRORS:
+                pass
+        return None
+
     async def set_reason(self,key,reason):
         require(reason in self.options,'Mã lý do không có trong danh sách')
         await self.click(self.combo)
         await self.click(self.menu_option(reason))
         for attempt in range(2):
-            current=point(self.rows,r'^(?:tu choi|khong chap thuan)$')
+            current=await self.find_cash_button(reason,self.reject)
             if current and max(abs(x-y) for x,y in zip(current,self.reject))<=5:
                 break
             if not attempt:await self.read('wait')
@@ -405,18 +445,10 @@ class Workflow:
             await self.select_cash(key)
             self.info['preview']=[s for x,y,s in self.rows if x>570 and 65<y<375 and re.fullmatch(r'PC[0-9-]+',s)]
             target=self.approve if reason=='APPROVE' else self.reject
-            pat=r'^(?:duyet|chap thuan)$' if reason=='APPROVE' else r'^(?:tu choi|khong chap thuan)$'
-            current=point(self.rows,pat)
-            if not current:
-                loose=r'\b(?:duyet|chap thuan)\b' if reason=='APPROVE' else r'\b(?:tu choi|khong chap thuan)\b'
-                right_rows=[(x,y,t) for x,y,t in self.rows if x>850]
-                current=point(right_rows,loose)
+            current=await self.find_cash_button(reason,target)
             if not current:
                 await self.read('wait')
-                current=point(self.rows,pat)
-                if not current:
-                    loose=r'\b(?:duyet|chap thuan)\b' if reason=='APPROVE' else r'\b(?:tu choi|khong chap thuan)\b'
-                    current=point([(x,y,t) for x,y,t in self.rows if x>850],loose)
+                current=await self.find_cash_button(reason,target)
             if current and not self.sent and max(abs(a-b) for a,b in zip(current,target))>5:
                 if reason=='APPROVE':self.approve=current
                 else:self.reject=current

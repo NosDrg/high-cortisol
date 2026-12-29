@@ -1290,3 +1290,42 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(_TPM_CAPS,{"v-flash":72000,"v-swift":60000,"v-pro":48000})
         _NEXT_CALL.pop(loop,None)
         _CALL_LOG.pop(loop,None)
+
+    async def test_cash_voucher_button_lookup_ignores_left_table_status(self):
+        from braindead.vouchers import Workflow
+        env,d,p,g=setup("Sổ quỹ DISPLAY=:99 /app/files/quy_che.pdf /app/output/answer.json")
+        wf=Workflow(d)
+        wf.mode="cash"
+        wf.scope={"PC-01":1000000,"PC-02":2000000}
+        wf.result={"PC-01":"VUOT_HAN_MUC","PC-02":"THIEU_CHUNG_TU"}
+        wf.approve=(1074,110)
+        wf.reject=(1074,179)
+        wf.options={"VUOT_HAN_MUC":(1074,210),"THIEU_CHUNG_TU":(1074,240)}
+        wf.combo=(1155,150)
+        wf.frame={"summary":"AAAA"}
+        # Simulate left table already showing "Từ chối" from a previous rejection
+        # and right panel showing both "Lý do từ chối" label and "Từ chối" button.
+        env.screen_rows=[
+            [450,150,"Từ chối"],
+            [680,120,"PC-02"],
+            [1050,130,"Lý do từ chối"],
+            [1074,179,"Từ chối"],
+            [1074,110,"Duyệt"],
+        ]
+        wf.select_cash=AsyncMock()
+        wf.set_reason=AsyncMock()
+        wf.click=AsyncMock(return_value=PIC[0])
+        await wf.do_cash()
+        self.assertEqual(wf.sent,{"PC-01","PC-02"})
+        self.assertEqual(wf.click.await_count,2)
+        wf.click.assert_called_with((1074,179))
+        # Also test targeted crop-OCR fallback when full-screen OCR omits the reject button label.
+        env.screen_path="/tmp/t2-view-test1234.png"
+        env.screen_rows=[[680,120,"PC-02"],[1074,110,"Duyệt"]]
+        with patch("braindead.vouchers.button_text",new=AsyncMock(return_value="Từ chối")) as bocr:
+            pt=await wf.find_cash_button("THIEU_CHUNG_TU",(1074,179))
+            self.assertEqual(pt,(1074,179))
+            bocr.assert_awaited_once()
+        with patch("braindead.vouchers.button_text",new=AsyncMock(return_value="Không liên quan")):
+            pt=await wf.find_cash_button("THIEU_CHUNG_TU",(1074,179))
+            self.assertIsNone(pt)
