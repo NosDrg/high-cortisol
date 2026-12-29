@@ -120,6 +120,12 @@ def validate(kind,plan,data):
             if set(row)!={'items','reason'} or not isinstance(row['items'],list):
                 raise ValueError('Cần items và reason')
             order_text=data['records'][key]['order']
+            policy_low=data['policy'].casefold()
+            ship_allowance=0
+            if any(k in policy_low for k in ('phí vận chuyển','phí giao hàng')):
+                ship_lines=[ln for ln in order_text.splitlines() if re.search(r'(?i)phí\s*(?:vận\s*chuyển|giao\s*hàng)',ln)]
+                ship_vals=[int(re.sub(r'[.,]','',n)) for ln in ship_lines for n in re.findall(r'(?<![\w-])(?:\d{1,3}(?:[.,]\d{3})+|\d{4,})(?!\w)',ln)]
+                if ship_vals:ship_allowance=max(ship_vals)
             seen=set()
             for item in row['items']:
                 if not isinstance(item,list) or len(item)!=3:raise ValueError("Dòng hoàn tiền cần ba trường")
@@ -132,12 +138,24 @@ def validate(kind,plan,data):
                     raise ValueError("Kiểm tra số tiền và lý do ghi trên phiếu")
                 sku_lines=[ln for ln in order_text.splitlines() if re.search(r'(?<![\w.-])'+re.escape(sku)+r'(?![\w.-])',ln)]
                 caps=[int(re.sub(r'[.,]','',n)) for ln in sku_lines for n in re.findall(r'(?<![\w-])(?:\d{1,3}(?:[.,]\d{3})+|\d{4,})(?!\w)',ln)]
-                if caps and amount>max(caps):
-                    raise ValueError("Số tiền hoàn vượt quá hạn mức dòng đơn")
+                if caps:
+                    line_cap=max(caps)
+                    if amount>line_cap:
+                        extra=amount-line_cap
+                        if extra>ship_allowance:
+                            raise ValueError("Số tiền hoàn vượt quá hạn mức dòng đơn")
+                        ship_allowance-=extra
             req_text=data['records'][key].get('request','')
             if req_text:
-                req_skus={s for s in re.findall(r'\b[A-Z][A-Z0-9_-]*-[A-Z0-9_-]+\b',req_text)
-                          if re.search(r'(?<![\w.-])'+re.escape(s)+r'(?![\w.-])',order_text)}
+                non_sku={key,data['records'][key].get('order_id','')}
+                req_skus=set()
+                for s in re.findall(r'\b[A-Z][A-Z0-9_-]*-[A-Z0-9_-]+\b',req_text):
+                    if s in non_sku or re.fullmatch(r'(?:DH|YC|KH|PT|PC|HD|NV|DN|NP)-\d+',s):continue
+                    if not re.search(r'(?<![\w.-])'+re.escape(s)+r'(?![\w.-])',order_text):continue
+                    s_lines=[ln for ln in order_text.splitlines() if re.search(r'(?<![\w.-])'+re.escape(s)+r'(?![\w.-])',ln)]
+                    s_caps=[int(re.sub(r'[.,]','',n)) for ln in s_lines for n in re.findall(r'(?<![\w-])(?:\d{1,3}(?:[.,]\d{3})+|\d{4,})(?!\w)',ln)]
+                    if not s_caps and any(re.search(r'(?i)quà tặng|\b0\s*(?:đ|₫|vnd)\b',ln) for ln in s_lines):continue
+                    req_skus.add(s)
                 if req_skus-seen and not reason:
                     raise ValueError('Thiếu lý do từ chối cho sản phẩm không được hoàn')
             if not seen and not reason:raise ValueError('Cần lý do từ chối')

@@ -1356,3 +1356,25 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         # 4. web_session.browser_steps accepts Unicode ellipsis placeholder in read mode
         steps=web_session.browser_steps({"mode":"read","steps_json":'[["menu","Hàng tồn"],["fill","Tìm trong danh sách…","MUOI-HAT"],["inspect"]]'})
         self.assertEqual(steps[1][1],"Tìm trong danh sách…")
+
+    def test_refund_validate_allows_shipping_fee_and_excludes_order_id_and_free_gift(self):
+        from braindead import shop
+        data={
+            "records":{
+                "YC-900":{
+                    "order_id":"DH-4501",
+                    "order":"Đơn hàng DH-4501\nMH-V20 Máy hút bụi 2.350.000 đ\nNC-AF55 Nồi chiên 1.890.000 đ\nQT-MC02 Quà tặng 0 đ\nPhí vận chuyển: 25.000 đ",
+                    "request":"Đơn hàng DH-4501 gồm MH-V20, NC-AF55 và quà tặng QT-MC02 bị lỗi.",
+                }
+            },
+            "policy":"Hàng lỗi được hoàn tiền. Hoàn toàn bộ đơn được cộng phí vận chuyển vào sản phẩm giá cao nhất. QUA_HAN.",
+        }
+        # Shipping fee (25k) added once to MH-V20 passes, and DH-4501 + 0đ gift do not trigger missing-reason error
+        out=shop.validate("refund",{"YC-900":{"items":[["MH-V20",2375000,"Hàng lỗi"],["NC-AF55",1890000,"Hàng lỗi"]],"reason":None}},data)
+        self.assertEqual(shop.report("refund",out),{"refund_vnd":4265000,"status":"DONE","reason_code":None})
+        # Adding shipping fee twice still fails cap check
+        with self.assertRaises(ValueError):
+            shop.validate("refund",{"YC-900":{"items":[["MH-V20",2375000,"Hàng lỗi"],["NC-AF55",1915000,"Hàng lỗi"]],"reason":None}},data)
+        # Missing a real paid requested SKU without reason still fails
+        with self.assertRaises(ValueError):
+            shop.validate("refund",{"YC-900":{"items":[["MH-V20",2350000,"Hàng lỗi"]],"reason":None}},data)
