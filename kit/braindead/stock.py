@@ -132,7 +132,8 @@ def receiving(sheets,orders,policy,total_required):
             require(order['status']=='open' and lines and g['lines'],"Đơn chưa sẵn sàng")
             quantities={}
             for sku,taken,bad in g["lines"]:
-                require(item_code(sku) in lines and sku not in quantities,"Kiểm tra lại mã hàng")
+                require(sku not in quantities,f"Trùng mã hàng {sku} trên {key}")
+                require(item_code(sku) in lines,f"Kiểm tra lại mã hàng: {sku} không có trên {key} (mã trên đơn: {', '.join(sorted(lines))})")
                 line=lines[sku]
                 good=number(taken)-number(bad)
                 needed=number(line["ordered"])-number(line["received"])
@@ -571,7 +572,7 @@ class Workflow:
         except (KeyError,IndexError,TypeError,AttributeError,ValueError,TimeoutError,RuntimeError,OSError) as exc:
             if not self.sent:self.plan=self.result=None
             if not self.sent and self.attempts<3 and not isinstance(exc,(RuntimeError,TimeoutError,OSError)):
-                return "Đối chiếu chưa thành công. Đọc lại từng mã và kiểm tra số liệu. "+str(exc)[:180]
+                return "Đối chiếu chưa thành công. Đọc kỹ lại ảnh/chứng từ gốc, sửa đúng mã hoặc số lượng rồi gọi lại plan_stock. "+str(exc)[:320]
             self.active=False
             self.env.tools=[t for t in getattr(self.env,"tools",[]) if t["function"]["name"] not in ("plan_stock","confirm_stock")]
             return ("Đã dừng. "+("Có thể đã ghi một phần. Kiểm tra lại trước khi tiếp tục, không gửi trùng." if self.sent else "Chưa ghi, dùng Python để xử lý qua giao diện.")+

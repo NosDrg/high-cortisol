@@ -1378,3 +1378,16 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         # Missing a real paid requested SKU without reason still fails
         with self.assertRaises(ValueError):
             shop.validate("refund",{"YC-900":{"items":[["MH-V20",2350000,"Hàng lỗi"]],"reason":None}},data)
+
+    def test_stock_receiving_reports_mismatched_sku_and_po_lines(self):
+        from braindead import stock
+        sheets=[{"no":"PGH-1","supplier":"NCC A","tax":"0123456789","last":False,
+                 "orders":[{"po":"DMH-100","lines":[["TYPO-SKU",10,0]]}]}]
+        orders={"DMH-100":{"status":"open","supplier":"NCC A","tax":"0123456789","warehouse":"KHO-1",
+                           "lines":{"AT1P-32":{"ordered":10,"received":0,"price":50000}}}}
+        policy="DON_MUA_KHONG_HOP_LE GIAO_THIEU GIAO_THUA"
+        with self.assertRaises(ValueError) as ctx:
+            stock.receiving(sheets,orders,policy,False)
+        self.assertIn("TYPO-SKU",str(ctx.exception))
+        self.assertIn("DMH-100",str(ctx.exception))
+        self.assertIn("AT1P-32",str(ctx.exception))
