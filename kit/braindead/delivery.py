@@ -475,6 +475,14 @@ class Delivery:
             self.env.ui_verified=bool(self.desk.complete and not self.desk.failed) if self.specialized else self.proof.confirmed
             if not self.env.ui_verified:
                 return "Chưa thể kết thúc. Cần thao tác lưu, phản hồi và ảnh đọc lại xác nhận độc lập."
+            if (not self.env.artifacts and not self.specialized and not self._finish_probe_retried
+                    and re.search(r'(?i)lưu\s+đáp\s+án', self.env.task)
+                    and getattr(self.env, 'screen_rows', None)):
+                from .desk import plain as _plain
+                ocr_txt = _plain(' '.join(str(r[2]) for r in self.env.screen_rows if len(r) >= 3))
+                if not re.search(r'da luu|luu thanh cong|luu dap an thanh cong', ocr_txt):
+                    self._finish_probe_retried = True
+                    return "Chưa thấy thông báo 'Đã lưu đáp án' trên màn hình; hãy bấm Lưu đáp án và xác nhận lại trước khi finish."
         if name == "gui" and args.get("operation") in ("click","double_click"):
             point = (args.get("x"),args.get("y"))
             if self.same_screen and self.last_click == point:

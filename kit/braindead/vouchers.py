@@ -405,13 +405,18 @@ class Workflow:
             await self.select_cash(key)
             self.info['preview']=[s for x,y,s in self.rows if x>570 and 65<y<375 and re.fullmatch(r'PC[0-9-]+',s)]
             target=self.approve if reason=='APPROVE' else self.reject
-            current=point(self.rows,r'^(?:duyet|chap thuan)$' if reason=='APPROVE' else r'^(?:tu choi|khong chap thuan)$')
+            pat=r'^(?:duyet|chap thuan)$' if reason=='APPROVE' else r'^(?:tu choi|khong chap thuan)$'
+            current=point(self.rows,pat)
+            if not current:
+                loose=r'\b(?:duyet|chap thuan)\b' if reason=='APPROVE' else r'\b(?:tu choi|khong chap thuan)\b'
+                right_rows=[(x,y,t) for x,y,t in self.rows if x>850]
+                current=point(right_rows,loose)
             if current and not self.sent and max(abs(a-b) for a,b in zip(current,target))>5:
                 if reason=='APPROVE':self.approve=current
                 else:self.reject=current
                 target=current
             tol_ok=bool(current and abs(current[0]-target[0])<=16 and abs(current[1]-target[1])<=36) if key in self.info.get('preview',[]) else bool(current and max(abs(a-b) for a,b in zip(current,target))<=5)
-            require(tol_ok,'Vị trí nút thay đổi')
+            require(tol_ok,f'Vị trí nút thay đổi ({current} vs {target})')
             target=current
             if reason!='APPROVE':
                 await self.set_reason(key,reason)

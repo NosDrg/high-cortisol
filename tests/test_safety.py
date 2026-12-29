@@ -1158,7 +1158,35 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Tệp Excel hỏng hoặc không đọc được",msg)
 
         # 3. sales._WRITE includes @lineno on STOP TimeoutError & broadened field selectors; leave_ui _header_ok & vouchers tolerance
-        self.assertIn("f'@{ln}'",sales._WRITE)
+        self.assertIn("f'@{ln} {msg}'",sales._WRITE)
         self.assertIn("productCode",sales._WRITE)
         self.assertIn("def _header_ok",open("kit/braindead/leave_ui.py",encoding="utf-8").read())
         self.assertIn("abs(current[1]-target[1])<=36",open("kit/braindead/vouchers.py",encoding="utf-8").read())
+
+    async def test_v226_sales_select_vouchers_leave_header_and_delivery_save_guard(self):
+        from braindead import sales, delivery
+        # 1. sales._WRITE handles <select> in fill() and reports <string> frame line on TimeoutError
+        self.assertIn("tagName')=='SELECT'",sales._WRITE)
+        self.assertIn("fr.filename=='<string>'",sales._WRITE)
+        # 2. vouchers.py falls back to right-panel (x>850) button match and prints coords on mismatch
+        vsrc=open("kit/braindead/vouchers.py",encoding="utf-8").read()
+        self.assertIn("if x>850",vsrc)
+        self.assertIn("Vị trí nút thay đổi ({current} vs {target})",vsrc)
+        # 3. leave_ui.py uses widened x=925..1175 rect for Trạng thái header and status() + header_ocr trace
+        lsrc=open("kit/braindead/leave_ui.py",encoding="utf-8").read()
+        self.assertIn("(925,8,250,21)",lsrc)
+        self.assertIn("(925,y(n),250,20)",lsrc)
+        self.assertIn('"header_ocr"',lsrc)
+        # 4. delivery.py blocks premature finish once on Lưu đáp án GUI task when OCR lacks Đã lưu, and passes when Đã lưu is present
+        env,d,p,g=setup("Màn hình GUI http://gui.local:8000 /app/.gui_token Nhập kết quả và bấm Lưu đáp án.")
+        d.gui=True; d.interacted=True; d.typed=True; d.proof.confirmed=True
+        env.screen_rows=[(300,750,"Lưu đáp án")]
+        env.call=AsyncMock(return_value="FINISHED")
+        r1=await d.call("finish",{"summary":"done"})
+        self.assertIn("Đã lưu đáp án",r1)
+        env.call.assert_not_awaited()
+        # Once Đã lưu appears on screen (or on retry), finish succeeds
+        d._finish_probe_retried=False
+        env.screen_rows=[(300,750,"Đã lưu đáp án")]
+        r2=await d.call("finish",{"summary":"done"})
+        self.assertEqual(r2,"FINISHED")

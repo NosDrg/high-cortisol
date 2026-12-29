@@ -98,14 +98,14 @@ def selected(s,n):
     return statistics.median(area(s,154,y(n)+3,34,14))<224
 
 def status(s,n):
-    rect = (988,y(n),181,20)
+    rect = (925,y(n),250,20)
     for lang,scale in [("vie+eng",4),("vie",3),("eng",5)]:
         name = plain(ocr(s,rect,lang,7,scale))
-        if name in ("choxuly","choduyet"):
+        if any(k in name for k in ("choxuly","choduyet")):
             return "pending"
-        if name in ("daduyet","duyet","dad uocduyet".replace(" ","")):
+        if any(k in name for k in ("daduyet","daduocduyet")) or name=="duyet":
             return "approve"
-        if name.startswith(("datuchoi","tuchoi")):
+        if any(k in name for k in ("datuchoi","tuchoi")):
             return "reject"
     return "unknown"
 
@@ -166,10 +166,19 @@ def modal(s,choice):
 
 def _header_ok(s, rect, expected):
     exp = plain(expected)
-    return any(exp in plain(ocr(s,rect,lang,7,scale)) for lang,scale in [("vie+eng",4),("vie",3),("eng",5)])
+    seen = []
+    for lang,scale in [("vie+eng",4),("vie",3),("eng",5)]:
+        txt = plain(ocr(s,rect,lang,7,scale))
+        if exp in txt: return True, txt
+        seen.append(txt)
+    return False, "|".join(seen[:2])
 
 def roster(s):
-    require(_header_ok(s,(194,8,120,21),"Phòng") and _header_ok(s,(988,8,181,21),"Trạng thái"),"header")
+    ok1, h1 = _header_ok(s,(194,8,120,21),"Phòng")
+    ok2, h2 = _header_ok(s,(925,8,250,21),"Trạng thái")
+    if not (ok1 and ok2):
+        trace.append(["header_ocr", h1[:24], h2[:24]])
+    require(ok1 and ok2, "header")
     require(matches(s,(16,401,65,24),"Duyệt") and matches(s,(484,401,74,24),"Từ chối"),"buttons")
     occupied = [n for n in range(1,19) if max(area(s,12,y(n)+1,174,18))-min(area(s,12,y(n)+1,174,18))>60]
     require(occupied and occupied==list(range(1,len(occupied)+1)) and len(occupied)<18,"table")

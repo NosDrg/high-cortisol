@@ -223,7 +223,12 @@ def click_once(page,pattern):
         if not isinstance(exc,(RuntimeError,TimeoutError,OSError)) and type(exc).__name__!='TimeoutError':raise
 
 def fill(page,names,value):
-    page.locator(','.join('[name="'+s+'"]:visible' for s in names)).fill(str(value))
+    loc=page.locator(','.join('[name="'+s+'"]:visible' for s in names)).first
+    if loc.evaluate('e=>e.tagName')=='SELECT':
+        try:loc.select_option(value=str(value))
+        except Exception:loc.select_option(label=re.compile(r'(?i)(?:^|\b)'+re.escape(str(value))+r'(?:\b|$)'))
+    else:
+        loc.fill(str(value))
 
 def spa_order(p,key,r):
     nav='đơn (?:đặt )?hàng'
@@ -250,7 +255,7 @@ def spa_order(p,key,r):
     for sku,qty,price in r['lines']:
         if any(sku in row for row in rows()):raise ValueError('Đã có mã hàng')
         if not p.locator('[name="sku"]:visible,[name="productCode"]:visible,[name="ma_hang"]:visible').count():
-            click(p,r'^\+?\s*Thêm (?:dòng|mặt) hàng$')
+            click(p,r'^\+?\s*Thêm(?:\s+(?:dòng|mặt|sản phẩm|chi tiết))?(?:\s+hàng)?$')
             p.wait_for_timeout(250)
         fill(p,['sku','productCode','ma_hang'],sku)
         fill(p,['qty','quantity','so_luong'],qty)
@@ -283,6 +288,9 @@ try:
     else:execute(None)
 except Exception as exc:
     import traceback as _tb
-    ln=_tb.extract_tb(exc.__traceback__)[-1].lineno if exc.__traceback__ else 0
-    print('STOP '+type(exc).__name__+' '+(str(exc)[:95] if type(exc)==ValueError else f'@{ln}'))
+    frames=_tb.extract_tb(exc.__traceback__) if exc.__traceback__ else []
+    script_fr=next((fr for fr in reversed(frames) if fr.filename=='<string>'),frames[-1] if frames else None)
+    ln=script_fr.lineno if script_fr else 0
+    msg=str(exc).splitlines()[0][:65] if str(exc) else ''
+    print('STOP '+type(exc).__name__+' '+(str(exc)[:95] if type(exc)==ValueError else f'@{ln} {msg}'))
 '''
