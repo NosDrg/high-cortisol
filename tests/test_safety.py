@@ -1459,3 +1459,9 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         from pathlib import Path
         vsrc=Path("kit/braindead/vouchers.py").read_text(encoding="utf-8")
         self.assertIn("Đối chiếu cả bảng trạng thái OCR đã chụp",vsrc)
+
+    def test_visible_flow_viewer_form_clarifies_coords_and_x11_ocr(self):
+        from pathlib import Path
+        src=Path("kit/braindead/visible_flow.py").read_text(encoding="utf-8")
+        self.assertIn("Đặt ready=true ngay khi thấy ô nhập",src)
+        self.assertIn("subprocess.check_output(['import','-window','root','png:-']",src)

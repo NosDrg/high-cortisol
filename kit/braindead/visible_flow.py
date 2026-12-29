@@ -96,6 +96,8 @@ async def viewer(s,opening):
         if third!=second:pages.append(third)
     except ValueError:pass
     ocr_save=_ocr_button(getattr(s.env,'screen_rows',None))
+    if not ocr_save:
+        ocr_save=_ocr_button(await _ocr_view(s,pages[-1]))
     def valid(x):
         req=('vat','subtotal','invoice','received')
         require(isinstance(x,dict) and all(k in x for k in req),
@@ -105,7 +107,9 @@ async def viewer(s,opening):
         return {k:x[k] for k in req}
     data=await s.pair('invoice_reconcile','Chép 2 bảng với tên hàng nguyên văn và thuế suất, đối chiếu số dòng. Chỉ trả JSON đúng 4 khóa: {"vat":phần_trăm,"subtotal":tiền_hàng_trước_thuế_trên_hóa_đơn,"invoice":{"tên":[lượng_hóa_đơn,đơn_giá,thành_tiền]},"received":{"tên":lượng_nhận_đạt}}. KHÔNG trả tên trường biểu mẫu đích.',pages,valid)
     answer=reconcile(data)
-    form_prompt='Xác định tâm ô Tên mặt hàng nhận thiếu và nút Lưu đáp án. Kiểm tra đủ 3 trường theo đúng thứ tự đề. Trả {"first":[x,y],"save":[x,y]} trên màn hình 1280x800.'
+    form_prompt='Bước này CHỈ xác định tọa độ pixel thật trên màn hình 1280x800 (0 < x < 1280, 0 < y < 800; KHÔNG dùng thang 0-1000 và KHÔNG cần tính lại hóa đơn). Đặt ready=true ngay khi thấy ô nhập "Tên mặt hàng nhận thiếu" và nút "Lưu đáp án". Kiểm tra đủ 3 trường theo đúng thứ tự đề. Trả {"first":[x,y],"save":[x,y]}.'
+    if ocr_save:
+        form_prompt+=f' Gợi ý OCR nút Lưu đáp án tại {ocr_save}.'
     form_hint=''
     for attempt in range(2):
         form=await s.ask('viewer_form',form_prompt+form_hint,[pages[-1]])
@@ -329,18 +333,27 @@ async def _ocr_view(s,view):
               "    print(json.dumps({'err':type(e).__name__+':'+str(e)[:80]}))\n")
     else:
         url=(view or {}).get('image_url',{}).get('url','') if isinstance(view,dict) else ''
-        if not url.startswith('data:image/png;base64,'):
-            s._last_ocr_err='no_png_uri'
-            return []
-        b64=url.split(',',1)[1]
-        if len(b64)>=60000:
-            s._last_ocr_err='b64_too_large'
-            return []
-        prog=(screen_reader._FUNCTIONS+
-              f"import base64,tempfile\nwith tempfile.NamedTemporaryFile(dir='/tmp',suffix='.png') as f:\n"
-              f"    f.write(base64.b64decode({b64!r}));f.flush()\n"
-              f"    try:print(json.dumps(read_screen(f.name),ensure_ascii=False))\n"
-              f"    except Exception as e:print(json.dumps({{'err':type(e).__name__+':'+str(e)[:80]}}))\n")
+        if url.startswith('data:image/png;base64,'):
+            b64=url.split(',',1)[1]
+            if len(b64)>=60000:
+                s._last_ocr_err='b64_too_large'
+                return []
+            prog=(screen_reader._FUNCTIONS+
+                  f"import base64,tempfile\nwith tempfile.NamedTemporaryFile(dir='/tmp',suffix='.png') as f:\n"
+                  f"    f.write(base64.b64decode({b64!r}));f.flush()\n"
+                  f"    try:print(json.dumps(read_screen(f.name),ensure_ascii=False))\n"
+                  f"    except Exception as e:print(json.dumps({{'err':type(e).__name__+':'+str(e)[:80]}}))\n")
+        else:
+            prog=(screen_reader._FUNCTIONS+
+                  "import os,subprocess,tempfile\n"
+                  "os.environ['DISPLAY']=':99'\n"
+                  "try:\n"
+                  "    raw=subprocess.check_output(['import','-window','root','png:-'],timeout=10,stderr=subprocess.DEVNULL)\n"
+                  "    with tempfile.NamedTemporaryFile(dir='/tmp',suffix='.png') as f:\n"
+                  "        f.write(raw);f.flush()\n"
+                  "        print(json.dumps(read_screen(f.name),ensure_ascii=False))\n"
+                  "except Exception as e:\n"
+                  "    print(json.dumps({'err':type(e).__name__+':'+str(e)[:80]}))\n")
     try:
         rows=await s.script(prog,seconds=20)
         if isinstance(rows,dict) and rows.get('err'):
