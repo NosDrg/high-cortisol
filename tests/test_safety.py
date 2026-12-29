@@ -540,6 +540,37 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("POOL_SIZE=14",cfg_prompt)
         self.assertIsNone(await d2.check_config_guard(remaining=3))
 
+    async def test_v227_context_routing_finish_repeat_and_ui_fixes(self):
+        import time
+        from pathlib import Path
+        from braindead.engine import Engine
+        from braindead import sales, leave_ui, vouchers
+        # 1. Engine.complete retries HTTP 500 "exceeds model's maximum context length" on v-flash
+        calls=[]
+        class CtxErr(Exception):
+            status_code=500
+        async def fake_create(**kw):
+            calls.append(kw["model"])
+            if len(calls)==1:
+                raise CtxErr("Error code: 500 - Input length (71171) exceeds model's maximum context length (65536).")
+            return N(choices=[N(finish_reason="stop",message=N(content="ok",tool_calls=[]))])
+        eng=object.__new__(Engine)
+        eng.models=["org/v-pro","org/v-swift","org/v-flash"]
+        eng.deadline=time.monotonic()+120
+        eng.trace={"extra":{}}
+        eng.client=N(chat=N(completions=N(create=fake_create)))
+        resp=await eng.complete({"model":"org/v-pro","messages":[],"max_tokens":4608})
+        self.assertEqual(calls,["org/v-pro","org/v-flash"])
+        self.assertEqual(resp.choices[0].finish_reason,"stop")
+        # 2. finish exempt from immediate repeat_skip in engine.py
+        eng_src=Path("kit/braindead/engine.py").read_text(encoding="utf-8")
+        self.assertIn('(fn != "finish" or stale >= 3)',eng_src)
+        self.assertIn("last_pt>50000",eng_src)
+        # 3. vouchers.py retries wait when button is None; leave_ui.py filters pending_initial; sales.py uses scroll+12000ms
+        self.assertIn("if not current:\n                await self.read('wait')",Path("kit/braindead/vouchers.py").read_text(encoding="utf-8"))
+        self.assertIn("pending_initial = {n:v for n,v in initial.items() if v==\"pending\"}",Path("kit/braindead/leave_ui.py").read_text(encoding="utf-8"))
+        self.assertIn("loc.click(timeout=12000)",sales._WRITE)
+
     async def test_require_catalog_before_submission(self):
         from braindead.packet import check_catalog,parse_catalog
         task=('Lấy mã loại và tên tệp nộp bắt buộc của các tài liệu trong /app/cases/ từ Hộp thư. '

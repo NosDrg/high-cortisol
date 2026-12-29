@@ -242,7 +242,9 @@ def spa_order(p,key,r):
     goto(p,nav)
     code=one(set(re.findall(r'\bDH-\d+\b',p.locator('main').inner_text()))-old)
     def reopen():
-        p.locator('main').get_by_text(code,exact=True).click()
+        loc=p.locator('main').get_by_text(code,exact=True).first
+        loc.scroll_into_view_if_needed(timeout=6000)
+        loc.click(timeout=12000)
         p.wait_for_timeout(450)
         text=p.locator('main').inner_text()
         if not same_customer(text,code,key,r['customer']):raise ValueError('Sai đơn')

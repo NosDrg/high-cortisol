@@ -192,7 +192,10 @@ def ready(s,n):
 def main():
     global active_row
     initial = roster(screen())
-    require(set(initial)==set(plan) and all(v=="pending" for v in initial.values()),"scope")
+    pending_initial = {n:v for n,v in initial.items() if v=="pending"}
+    if set(pending_initial)!=set(plan):
+        trace.append(["scope_mismatch", sorted(initial.items())[:8], sorted(plan)])
+    require(set(pending_initial)==set(plan),"scope")
     for n,(choice,reason) in plan.items():
         active_row=n
         ready(screen(),n)

@@ -411,6 +411,12 @@ class Workflow:
                 loose=r'\b(?:duyet|chap thuan)\b' if reason=='APPROVE' else r'\b(?:tu choi|khong chap thuan)\b'
                 right_rows=[(x,y,t) for x,y,t in self.rows if x>850]
                 current=point(right_rows,loose)
+            if not current:
+                await self.read('wait')
+                current=point(self.rows,pat)
+                if not current:
+                    loose=r'\b(?:duyet|chap thuan)\b' if reason=='APPROVE' else r'\b(?:tu choi|khong chap thuan)\b'
+                    current=point([(x,y,t) for x,y,t in self.rows if x>850],loose)
             if current and not self.sent and max(abs(a-b) for a,b in zip(current,target))>5:
                 if reason=='APPROVE':self.approve=current
                 else:self.reject=current

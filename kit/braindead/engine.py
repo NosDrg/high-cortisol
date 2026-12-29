@@ -237,6 +237,7 @@ class Engine:
         cur = dict(params)
         retried_timeout = False
         retried_length = False
+        retried_ctx = False
         retried_401 = 0
         for attempt in range(5):
             try:
@@ -255,6 +256,15 @@ class Engine:
                         continue
                 return resp
             except Exception as exc:
+                if (not retried_ctx and getattr(exc, "status_code", None) in (400, 500)
+                        and "exceeds model's maximum context length" in str(exc).lower()):
+                    by_name = {m.rsplit("/", 1)[-1]: m for m in self.models}
+                    flash = by_name.get("v-flash")
+                    if flash and cur.get("model") != flash and self.deadline - time.monotonic() > 14:
+                        retried_ctx = True
+                        cur["model"] = flash
+                        _apply_reasoning(cur, flash, think=False)
+                        continue
                 if (getattr(exc, "status_code", None) == 401 or type(exc).__name__ == "AuthenticationError"):
                     if "Incorrect API key provided: none" in str(exc) and retried_401 < 2:
                         delay = 2 << retried_401
@@ -572,6 +582,10 @@ class Engine:
             if retry_visual and 'v-flash' in by_name:
                 params['model']=model=by_name['v-flash']
                 _apply_reasoning(params,params['model'],think=False)
+            last_pt=next(((s.get("metrics") or {}).get("prompt_tokens",0) for s in reversed(self.trace.get("steps",[])) if s.get("source")=="agent"),0)
+            if last_pt>50000 and 'v-flash' in by_name and params['model']!=by_name['v-flash']:
+                params['model']=model=by_name['v-flash']
+                _apply_reasoning(params,params['model'],think=False)
             retry_visual=False
             try:
                 r=await self.complete(params)
@@ -650,7 +664,7 @@ class Engine:
                     result="Đối số phải là JSON object hợp lệ. Rút gọn mã và gửi lại."
                 elif self.env.finished:
                     result="Đã kết thúc."
-                elif stale and fn not in ("gui", "view_image", "document", "review_mail", "work_queue", "apply_stock"):
+                elif stale and (fn != "finish" or stale >= 3) and fn not in ("gui", "view_image", "document", "review_mail", "work_queue", "apply_stock"):
                     result="Đã bỏ qua hành động lặp. Hãy kiểm tra kết quả hoặc đổi cách làm."
                 else:
                     if fn not in {t['function']['name'] for t in tools}:
