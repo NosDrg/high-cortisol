@@ -75,38 +75,111 @@ def plain(value):
     text = unicodedata.normalize("NFD",value.casefold().replace("đ","d"))
     return re.sub("[^a-z0-9]","",text)
 
-def ocr(s, rect, lang="vie+eng", mode=7, scale=4):
+def ocr(s, rect, lang="vie+eng", mode=7, scale=4, invert_mode=None):
     x,y,w,h = rect
     raw = area(s,*rect)
-    invert = ["-negate"] if statistics.median(raw)<165 else []
+    use_inv = (statistics.median(raw)<165) if invert_mode is None else bool(invert_mode)
+    invert = ["-negate"] if use_inv else []
     img = run(["convert","pgm:-",*invert,"-contrast-stretch","0.3%x0.3%","-resize",str(scale*100)+"%",
                "-bordercolor","white","-border","12","png:-"],("P5\n%d %d\n255\n"%(w,h)).encode()+raw)
     cmd = ["tesseract","stdin","stdout","-l",lang,"--psm",str(mode)]
     return run(cmd+(["tsv"] if mode==11 else []),img).decode("utf8","replace").strip()
 
 def matches(s, rect, expected):
-    return any(plain(ocr(s,rect,lang,7,scale))==plain(expected)
-               for lang,scale in [("vie+eng",4),("vie",3),("eng",5)])
+    import difflib
+    exp = plain(expected)
+    def ok(txt):
+        got = plain(txt)
+        if got==exp:
+            return True
+        return len(exp)>=6 and abs(len(got)-len(exp))<=1 and difflib.SequenceMatcher(None,got,exp).ratio()>=0.88
+    for lang,scale in [("vie+eng",4),("vie",3),("eng",5)]:
+        if ok(ocr(s,rect,lang,7,scale)):
+            return True
+    if statistics.median(area(s,*rect))<224:
+        for inv in (True,False):
+            for lang,scale in [("vie+eng",4),("eng",5)]:
+                if ok(ocr(s,rect,lang,7,scale,invert_mode=inv)):
+                    return True
+    return False
 
 def y(n):
     return 29+(n-1)*20
 
+_cols = {}
+
+def _detect_cols(s):
+    if _cols:
+        return _cols
+    data = ocr(s,(0,6,1280,24),"vie+eng",11,2)
+    words = []
+    for r in csv.DictReader(io.StringIO(data),delimiter="\t",quoting=csv.QUOTE_NONE):
+        txt = plain(r.get("text") or "")
+        if not txt:
+            continue
+        left = (int(r["left"])-12)/2
+        width = int(r["width"])/2
+        words.append((left, left+width, txt))
+    groups = []
+    for l,r,t in sorted(words):
+        if groups and l - groups[-1][1] <= 22:
+            groups[-1] = (groups[-1][0], max(groups[-1][1], r), groups[-1][2]+t)
+        else:
+            groups.append((l, r, t))
+    centers = {}
+    for l,r,t in groups:
+        c = (l+r)/2
+        if "nguoi" in t and "name" not in centers: centers["name"] = c
+        elif "phong" in t and "dept" not in centers: centers["dept"] = c
+        elif "tungay" in t and "from" not in centers: centers["from"] = c
+        elif "thuviec" in t and "prob" not in centers: centers["prob"] = c
+        elif "trangthai" in t and "status" not in centers: centers["status"] = c
+    dx, dw = 180, 124
+    if "name" in centers and "dept" in centers:
+        dx = max(160, min(200, round(2*centers["name"] - 12)))
+        dx2 = round(2*centers["dept"] - dx)
+        if "from" in centers:
+            dx2 = min(dx2, round(centers["from"] - 38))
+        dw = max(90, min(160, dx2 - dx))
+    sx, sw = 925, 175
+    if "prob" in centers and "status" in centers:
+        sx = max(860, min(1000, round(centers["prob"] + 40)))
+        sw = min(175, max(110, round(2*(centers["status"] - sx))))
+    _cols.update(dept=(dx, dw), status=(sx, sw))
+    return _cols
+
 def belongs(s,n):
-    return matches(s,(194,y(n),120,20),department)
+    dx, dw = _detect_cols(s)["dept"]
+    return matches(s,(dx,y(n),dw,20),department)
 
 def selected(s,n):
-    return statistics.median(area(s,154,y(n)+3,34,14))<224
+    return statistics.median(area(s,140,y(n)+3,34,14))<224
+
+def _parse_status(name):
+    if any(k in name for k in ("choxuly","choduyet")):
+        return "pending"
+    if any(k in name for k in ("daduyet","daduocduyet")) or name=="duyet":
+        return "approve"
+    if any(k in name for k in ("datuchoi","tuchoi")):
+        return "reject"
+    return "unknown"
 
 def status(s,n):
-    rect = (925,y(n),250,20)
-    for lang,scale in [("vie+eng",4),("vie",3),("eng",5)]:
-        name = plain(ocr(s,rect,lang,7,scale))
-        if any(k in name for k in ("choxuly","choduyet")):
-            return "pending"
-        if any(k in name for k in ("daduyet","daduocduyet")) or name=="duyet":
-            return "approve"
-        if any(k in name for k in ("datuchoi","tuchoi")):
-            return "reject"
+    sx, sw = _detect_cols(s)["status"]
+    rects = [(sx,y(n),sw,20)]
+    if (sx,sw)!=(925,250):
+        rects.append((925,y(n),250,20))
+    for rect in rects:
+        for lang,scale in [("vie+eng",4),("vie",3),("eng",5)]:
+            res = _parse_status(plain(ocr(s,rect,lang,7,scale)))
+            if res!="unknown":
+                return res
+        if statistics.median(area(s,*rect))<224:
+            for inv in (True,False):
+                for lang,scale in [("vie+eng",4),("eng",5)]:
+                    res = _parse_status(plain(ocr(s,rect,lang,7,scale,invert_mode=inv)))
+                    if res!="unknown":
+                        return res
     return "unknown"
 
 def current_code(s):
@@ -133,7 +206,7 @@ def choose(code):
             return sum(abs(i-j)>22 for i,j in zip(a,b))
         require(any(changed(area(before,*r),area(menu,*r))>320 for r in
                     [(258,424,213,110),(258,292,213,108)]),"dropdown")
-        run(["xdotool","key","--clearmodifiers","--delay","100","Home",*(["Down"]*index),"Return"])
+        run(["xdotool","key","--clearmodifiers","--delay","80",*(["Up"]*(len(codes)+2)),*(["Down"]*index),"Return"])
         time.sleep(.25)
         click(94,y(active_row)+9)
         trace.append(["combo",index,plain(ocr(screen(),(260,405,197,16),"eng",7,4))[:26]])
@@ -174,8 +247,10 @@ def _header_ok(s, rect, expected):
     return False, "|".join(seen[:2])
 
 def roster(s):
-    ok1, h1 = _header_ok(s,(194,8,120,21),"Phòng")
+    ok1, h1 = _header_ok(s,(175,8,145,21),"Phòng")
     ok2, h2 = _header_ok(s,(925,8,250,21),"Trạng thái")
+    if not ok2:
+        ok2, h2 = _header_ok(s,(875,8,300,21),"Trạng thái")
     if not (ok1 and ok2):
         trace.append(["header_ocr", h1[:24], h2[:24]])
     require(ok1 and ok2, "header")
@@ -187,7 +262,11 @@ def roster(s):
     return targets
 
 def ready(s,n):
-    require(belongs(s,n) and status(s,n)=="pending","pending")
+    b = belongs(s,n)
+    st = status(s,n)
+    if not (b and st=="pending"):
+        trace.append(["ready_fail", n, b, st, _cols])
+    require(b and st=="pending","pending")
 
 def main():
     global active_row

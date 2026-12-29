@@ -1424,3 +1424,26 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         from pathlib import Path
         src=Path("kit/braindead/evidence_files.py").read_text(encoding="utf-8")
         self.assertIn("KHÔNG hủy hay mâu thuẫn với bảng quy tắc chính",src)
+
+    def test_leave_ui_dynamic_header_bounds_and_clamped_status_width(self):
+        from braindead import leave_ui
+        ns={}
+        code=leave_ui._UI.split("\ndef main():")[0]
+        exec(code,ns)
+        tsv="left\twidth\ttext\n" \
+            "144\t60\tNgười\n212\t58\tnộp\n" \
+            "460\t80\tPhòng\n" \
+            "680\t50\tTừ\n736\t60\tngày\n" \
+            "1320\t55\tNgày\n1382\t50\tnộp\n" \
+            "1730\t60\tThử\n1796\t60\tviệc\n" \
+            "1980\t90\tTrạng\n2076\t70\tthái\n"
+        ns["ocr"]=lambda s,rect,lang="vie+eng",mode=7,scale=4,invert_mode=None: tsv
+        ns["_cols"].clear()
+        cols=ns["_detect_cols"](b"")
+        dx,dw=cols["dept"]
+        self.assertLessEqual(dx,186)
+        self.assertGreaterEqual(dx+dw,280)
+        sx,sw=cols["status"]
+        self.assertGreaterEqual(sx,900)
+        self.assertLessEqual(sw,175)
+        self.assertIn('*(["Up"]*(len(codes)+2))',leave_ui._UI)
