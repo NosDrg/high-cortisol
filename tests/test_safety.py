@@ -1397,3 +1397,19 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         src=Path("kit/braindead/visible_flow.py").read_text(encoding="utf-8")
         self.assertIn("'remaining':g-a",src)
         self.assertIn("remaining == 0",src)
+
+    def test_shop_open_menu_prefers_specific_branch_over_brand_title(self):
+        import re
+        from braindead import shop
+        self.assertIn("for part in regex.split('|'):",shop._PROGRAM)
+        labels=["Quản trị chứng từ Hòa Bình","✈Công tác phí"]
+        regex='Đề nghị thanh toán|Thanh toán công tác|Công tác phí|Chứng từ'
+        hits=[i for i,n in enumerate(labels) if re.search(regex,n,re.I)]
+        self.assertEqual(hits,[0,1])
+        chosen=None
+        for part in regex.split('|'):
+            sub=[i for i,n in enumerate(labels) if re.search(part,n,re.I)]
+            if len(sub)==1:chosen=sub[0];break
+        self.assertEqual(chosen,1)
+        self.assertIn("opener.evaluate(\"e=>!e.form\")",shop._PROGRAM)
+        self.assertIn("dialog:visible,[role=dialog]:visible",shop._PROGRAM)

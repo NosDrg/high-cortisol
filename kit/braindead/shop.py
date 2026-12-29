@@ -513,7 +513,14 @@ def dynamic():
             bar.first.wait_for()
             labels=bar.all_inner_texts()
             fail['labels']=labels[:12]
-            idx,=[i for i,name in enumerate(labels) if re.search(regex,name,re.I)]
+            hits=[i for i,name in enumerate(labels) if re.search(regex,name,re.I)]
+            if len(hits)>1 and '|' in regex:
+                for part in regex.split('|'):
+                    sub=[i for i,name in enumerate(labels) if re.search(part,name,re.I)]
+                    if len(sub)==1:
+                        hits=sub
+                        break
+            idx,=hits
             bar.nth(idx).click()
             p.locator('main h1:visible').filter(has_text=re.compile(regex,re.I)).first.wait_for()
             p.wait_for_timeout(500)
@@ -538,7 +545,7 @@ def dynamic():
             rows=p.locator('main table tbody tr:visible')
             rows.first.wait_for()
             check(bool(re.search(r'(?i)đề nghị|công tác|chờ duyệt|\bDN-\d+\b',text(p))),'claims page')
-            for _ in range(60):
+            for _ in range(80):
                 if not more.count():break
                 n=rows.count()
                 more.click()
@@ -582,11 +589,11 @@ def dynamic():
                     check("Chờ duyệt" in detail and dept in detail,'pending')
                     refuse=row['reason']
                     trigger=re.compile(r'^(?:Từ chối|Không duyệt)$' if refuse else r'^Duyệt(?: chi)?$',re.I)
-                    names=('reasonCode','reason_code','ma_ly_do') if refuse else ('approvedAmount','approved_amount','so_tien_duyet')
+                    names=('reasonCode','reason_code','ma_ly_do','reason') if refuse else ('approvedAmount','approved_amount','so_tien_duyet','amount')
                     control=p.locator(','.join('[name="'+k+'"]:visible' for k in names))
                     if not control.count():
                         opener=p.get_by_role('button',name=trigger)
-                        check(opener.count()==1 and opener.evaluate("e=>!e.form && e.type==='button'"),'open edit form')
+                        check(opener.count()==1 and opener.evaluate("e=>!e.form"),'open edit form')
                         fail['attempt']=True
                         opener.click()
                     control.first.wait_for()
@@ -596,10 +603,12 @@ def dynamic():
                     else:control.fill(value)
                     check(control.input_value()==value,'entered value')
                     form=control.locator('xpath=ancestor::form[1]')
+                    if not form.count():
+                        form=p.locator('dialog:visible,[role=dialog]:visible')
                     check(form.count()==1,'form')
                     save=form.get_by_role('button',name=trigger)
                     if not save.count():
-                        save=form.get_by_role('button',name=re.compile('^(?:Xác nhận|Lưu)$',re.I))
+                        save=form.get_by_role('button',name=re.compile(r'^(?:Xác nhận(?: duyệt| từ chối)?|Lưu)$',re.I))
                     check(save.count()==1,'submit')
                     fail['attempt']=True
                     save.click()
