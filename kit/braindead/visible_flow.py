@@ -443,8 +443,15 @@ async def credit(s,opening):
         await see(s,[520,112],[1116,179])
     require(s.index+2*len(scope['orders'])+2<=s.e.max_steps,'Không đủ lượt kiểm tra sau duyệt')
     plan=decide_credit(scope,accounts,today)
-    await s.verify('credit_plan',plan,[pdf[-1],encode(dict(scope=scope,accounts=accounts))],
-                   'Kiểm tra giá trị từng đơn, khách hàng và thứ tự theo scope và accounts đã xác minh. previous là dư nợ cộng các đơn đã duyệt trước trong lượt này. reason null nếu duyệt.')
+    summary_accounts={
+        cust:{**info,'invoices':{
+            inv:{'gross':g,'due':d,'paid':a,'remaining':g-a}
+            for inv,(g,d,a) in info['invoices'].items()
+        }}
+        for cust,info in accounts.items()
+    }
+    await s.verify('credit_plan',plan,[pdf[-1],encode(dict(scope=scope,accounts=summary_accounts))],
+                   'Kiểm tra giá trị từng đơn, khách hàng và thứ tự theo scope và accounts đã xác minh. Trong accounts.invoices, remaining = gross - paid (remaining == 0 là hóa đơn ĐÃ THANH TOÁN, không quá hạn). previous là dư nợ cộng các đơn đã duyệt trước trong lượt này. reason null nếu duyệt.')
     s.book.plan(plan)
     for oid,item in plan.items():
         require(_filter_active(s,s.wf.views[-1]),'Không có danh sách chờ')

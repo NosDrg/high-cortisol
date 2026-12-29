@@ -1391,3 +1391,9 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("TYPO-SKU",str(ctx.exception))
         self.assertIn("DMH-100",str(ctx.exception))
         self.assertIn("AT1P-32",str(ctx.exception))
+
+    def test_visible_flow_credit_plan_labels_paid_and_remaining(self):
+        from pathlib import Path
+        src=Path("kit/braindead/visible_flow.py").read_text(encoding="utf-8")
+        self.assertIn("'remaining':g-a",src)
+        self.assertIn("remaining == 0",src)
