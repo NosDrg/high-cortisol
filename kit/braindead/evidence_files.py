@@ -284,7 +284,7 @@ async def timeline(s,opening):
     rules=await s.pair('log_rules',rule,primary,policy)
     for i in range(0,len(supp),20):
         await s.verify('log_appendix',{'consistent':True},supp[i:i+20]+[encode(rules)],
-            'Xét các dòng được đánh dấu áp dụng, bỏ qua dòng bị gạch. Xác minh không có ngoại lệ ngoài quy tắc đã ghi. Trang chú thích không phải điều chỉnh.')
+            'Xét CHỈ các dòng được đánh dấu áp dụng (✓/☒); bỏ qua hoàn toàn dòng bị gạch [X]/✗. Dòng bị gạch [X] trên phiếu phụ lục chỉ có nghĩa phiếu phụ lục đó không áp dụng, KHÔNG hủy hay mâu thuẫn với bảng quy tắc chính đã chốt trong JSON. Chỉ báo conflict nếu có dòng được đánh dấu áp dụng (✓/☒) mà mâu thuẫn hoặc bổ sung ngoại lệ ngoài quy tắc đã ghi. Trang chú thích không phải điều chỉnh.')
     report=analyze(lines,day,rules)
     require(report==analyze(list(reversed(lines)),day,rules),'Thứ tự tệp làm thay đổi kết quả')
     s.watch('parsed '+str(len(logs))+' files '+str(len(lines))+' lines')

@@ -1419,3 +1419,8 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("tbody tr td:first-child",mail_spa.DRIVER)
         self.assertIn("if loc.count()>1:",mail_spa.DRIVER)
         self.assertIn("modal=page.locator('dialog:visible,[role=dialog]:visible')",mail_spa.DRIVER)
+
+    def test_evidence_files_log_appendix_distinguishes_crossed_out_slips(self):
+        from pathlib import Path
+        src=Path("kit/braindead/evidence_files.py").read_text(encoding="utf-8")
+        self.assertIn("KHÔNG hủy hay mâu thuẫn với bảng quy tắc chính",src)
