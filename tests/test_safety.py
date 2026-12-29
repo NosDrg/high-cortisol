@@ -565,7 +565,7 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         # 2. finish exempt from immediate repeat_skip in engine.py
         eng_src=Path("kit/braindead/engine.py").read_text(encoding="utf-8")
         self.assertIn('(fn != "finish" or stale >= 3)',eng_src)
-        self.assertIn("last_pt>50000",eng_src)
+        self.assertIn("last_pt>36000",eng_src)
         # 3. vouchers.py retries wait when button is None; leave_ui.py filters pending_initial; sales.py uses scroll+12000ms
         self.assertIn("if not current:\n                await self.read('wait')",Path("kit/braindead/vouchers.py").read_text(encoding="utf-8"))
         self.assertIn("pending_initial = {n:v for n,v in initial.items() if v==\"pending\"}",Path("kit/braindead/leave_ui.py").read_text(encoding="utf-8"))
@@ -1221,3 +1221,72 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         env.screen_rows=[(300,750,"Đã lưu đáp án")]
         r2=await d.call("finish",{"summary":"done"})
         self.assertEqual(r2,"FINISHED")
+
+    async def test_routing_rebalance_and_flash_trimming(self):
+        from braindead.engine import select_model, trim_messages_for_flash
+        by_name={
+            "v-pro":"vnptai-hackathon-2026/v-pro",
+            "v-swift":"vnptai-hackathon-2026/v-swift",
+            "v-flash":"vnptai-hackathon-2026/v-flash",
+        }
+        default=by_name["v-swift"]
+        # Routine main-loop calls do NOT default to v-pro
+        self.assertEqual(select_model(by_name,default,gui=True,index=2),by_name["v-swift"])
+        self.assertEqual(select_model(by_name,default,guided=True,index=2),by_name["v-swift"])
+        self.assertEqual(select_model(by_name,default,planner_pending=True,index=0),by_name["v-flash"])
+        self.assertEqual(select_model(by_name,default,previous=("document","{}"),index=1),by_name["v-flash"])
+        # Routine audit_decision uses v-swift; ambiguous/conflict audit uses v-pro
+        self.assertEqual(select_model(by_name,default,reviewing=True,audit_ambiguous=False),by_name["v-swift"])
+        self.assertEqual(select_model(by_name,default,reviewing=True,audit_ambiguous=True),by_name["v-pro"])
+        # Post-failure escalation uses v-pro; pro_busy downgrades non-critical guided step 0
+        self.assertEqual(select_model(by_name,default,bad=1,index=2),by_name["v-pro"])
+        self.assertEqual(select_model(by_name,default,guided=True,index=0,pro_busy=False),by_name["v-pro"])
+        self.assertEqual(select_model(by_name,default,guided=True,index=0,pro_busy=True),by_name["v-swift"])
+        # Long-context (>36k prompt tokens) routes to v-flash and trims oversized content/opening images
+        self.assertEqual(select_model(by_name,default,guided=True,index=1,last_pt=38000),by_name["v-flash"])
+        msgs=[
+            {"role":"system","content":"sys"},
+            {"role":"user","content":[{"type":"text","text":"X"*5000},{"type":"image_url","image_url":{"url":"img1"}}]},
+            {"role":"tool","content":"Y"*6000},
+            {"role":"user","content":"current"},
+        ]
+        trimmed=trim_messages_for_flash(msgs,max_text=2400,drop_opening_images=True)
+        self.assertFalse(any(p.get("type")=="image_url" for p in trimmed[1]["content"]))
+        self.assertLess(len(trimmed[1]["content"][0]["text"]),2600)
+        self.assertLess(len(trimmed[2]["content"]),2600)
+        self.assertEqual(trimmed[3]["content"],"current")
+
+    async def test_sliding_window_rpm_and_tpm_limiter(self):
+        import asyncio, time
+        from braindead.engine import (
+            request_slot, model_near_tpm, record_tokens,
+            _NEXT_CALL, _CALL_LOG, _RPM_CAP, _TPM_CAPS, _WINDOW_SEC,
+        )
+        loop=asyncio.get_running_loop()
+        _NEXT_CALL.pop(loop,None)
+        _CALL_LOG.pop(loop,None)
+        base=time.monotonic()
+        # 1. TPM soft cap enforcement for v-pro (48k)
+        _CALL_LOG[loop]=[(base-10.0,"v-pro",45000)]
+        self.assertTrue(model_near_tpm("vnptai-hackathon-2026/v-pro",est_tokens=0,now=base))
+        self.assertFalse(model_near_tpm("vnptai-hackathon-2026/v-flash",est_tokens=10000,now=base))
+        with patch("braindead.engine.asyncio.sleep",new_callable=AsyncMock) as sleep_mock:
+            await request_slot(base+120,model="vnptai-hackathon-2026/v-pro",est_tokens=5000)
+            sleep_mock.assert_awaited_once()
+            slept=sleep_mock.await_args.args[0]
+            self.assertGreaterEqual(slept,_WINDOW_SEC-11.0)
+        # 2. Shared RPM cap enforcement (_RPM_CAP=18)
+        _NEXT_CALL.pop(loop,None)
+        _CALL_LOG[loop]=[(base-20.0+i*0.1,"v-swift",1000) for i in range(_RPM_CAP)]
+        with patch("braindead.engine.asyncio.sleep",new_callable=AsyncMock) as sleep_mock:
+            await request_slot(base+120,model="vnptai-hackathon-2026/v-flash",est_tokens=1000)
+            sleep_mock.assert_awaited_once()
+            slept=sleep_mock.await_args.args[0]
+            self.assertGreaterEqual(slept,_WINDOW_SEC-21.0)
+        # 3. record_tokens updates window usage
+        _CALL_LOG[loop]=[]
+        record_tokens("vnptai-hackathon-2026/v-swift",50000,loop=loop)
+        self.assertTrue(model_near_tpm("vnptai-hackathon-2026/v-swift",est_tokens=0,loop=loop))
+        self.assertEqual(_TPM_CAPS,{"v-flash":72000,"v-swift":60000,"v-pro":48000})
+        _NEXT_CALL.pop(loop,None)
+        _CALL_LOG.pop(loop,None)
