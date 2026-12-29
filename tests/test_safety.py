@@ -1309,3 +1309,50 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(saved[0]["tong_loi"],1)
         self.assertEqual(saved[0]["theo_dich_vu"],{"billing":1})
         self.assertEqual(saved[0]["su_co"][0]["dich_vu"],"billing")
+
+    def test_d1_grouped_stock_table_blank_price_inputs_and_ellipsis_filter(self):
+        from braindead import stock, approved_prices, web_session
+        # 1. Grouped warehouse HTML tables + ISO dates + query-param transfers in stock._STATIC
+        import contextlib, io, sys
+        home=N(links=[("Đơn hàng","/orders"),("Kho","/admin/kho")])
+        kho_html=(
+            "<h2>KHO-AD · Kho An Dương</h2><table><tr><th>SKU</th><th>Hàng</th><th>ĐVT</th><th>Nhóm hàng</th><th>Tồn</th><th>Giá vốn</th></tr>"
+            "<tr><td>MUOI-HAT</td><td>Muối hạt</td><td>kg</td><td>Gia vị</td><td>100</td><td>10.000 ₫</td></tr></table>"
+            "<h2>KHO-HK · Kho Hòa Khánh</h2><table><tr><th>SKU</th><th>Hàng</th><th>ĐVT</th><th>Nhóm hàng</th><th>Tồn</th><th>Giá vốn</th></tr>"
+            "<tr><td>MUOI-HAT</td><td>Muối hạt</td><td>kg</td><td>Gia vị</td><td>950</td><td>12.000 ₫</td></tr></table>"
+        )
+        kho_page=N(text="Kho Tồn kho Giá vốn",html=kho_html,forms=[],links=[("Danh sách phiếu kho","/admin/phieu-kho")],rows=[(["MUOI-HAT","Muối hạt","kg","Gia vị","100","10.000 ₫"],[])])
+        slips_all=N(url="http://shop.local:8080/admin/phieu-kho",text="Lọc: ?kho=<mã kho>&tu=YYYY-MM-DD",forms=[],
+                    rows=[(["PN-0","Nhập kho","KHO-AD","","","","2026-12-02","Nhập"],[("PN-0","/admin/phieu/PN-0")]),
+                          (["PN-1","Nhập kho","KHO-HK","","","","2026-12-02","Nhập"],[("PN-1","/admin/phieu/PN-1")])])
+        detail_p=N(text="PN-1 KHO-HK",rows=[(["MUOI-HAT","Muối hạt","kg","5"],[])])
+        pages={"/admin/kho":kho_page,"/admin/phieu-kho":slips_all,"/admin/phieu/PN-1":detail_p}
+        site=N(read=lambda u=None:home if u is None else pages[u],collect=lambda pg,limit=120,require_complete=False:pg.rows)
+        buf=io.StringIO()
+        with patch.dict(sys.modules,{"bdweb":site}),patch.object(sys,"path",list(sys.path)),contextlib.redirect_stdout(buf):
+            exec(stock._STATIC,dict(params=dict(warehouse="KHO-HK",cutoff="30/11/2026",keys=["MUOI-HAT"],extended=True),operation="stock"))
+        res=json.loads(buf.getvalue())
+        self.assertTrue(res["ok"],res)
+        self.assertEqual(res["value"]["book"]["MUOI-HAT"]["qty"],950)
+        self.assertEqual(res["value"]["book"]["MUOI-HAT"]["cost"],12000)
+        self.assertEqual(res["value"]["transfers"],[dict(id="PN-1",date="02/12/2026",type="in",lines=[["MUOI-HAT",5]])])
+        # 2. SPA browse() blurs text filters and waits for either row growth or Đang hiện X / X completion
+        self.assertIn("m[1]===m[2]",stock._WEB)
+        self.assertIn("field.blur()",stock._WEB)
+        # 3. approved_prices._FORMS handles blank price-change inputs using unique page-text prices
+        fake_page=N(
+            text="Mặt hàng SP773139 Sữa bột Ánh Dương hộp 900 g Giá nhập: 402.400 đ · Giá bán: 524.000 đ",
+            html='<form method="POST"><input name="gia_ban" type="number" value=""><input name="gia_nhap" type="number" value=""></form>',
+            forms=[{"method":"POST","fields":[("gia_ban","number"),("gia_nhap","number")]}],
+        )
+        ns={"plan":{"SP773139":["Sữa bột Ánh Dương hộp 900 g",442600,576000]}}
+        code=approved_prices._FORMS.split("\nlinks=locate(plan)")[0]
+        with patch.dict(sys.modules,{"bdweb":N(read=lambda url:fake_page,collect=lambda *a,**k:[],submit=lambda *a:None)}):
+            exec(code,ns)
+        _,_,fields,vals=ns["detail"]("/sp/SP773139","SP773139")
+        self.assertEqual(fields,["gia_nhap","gia_ban"])
+        self.assertEqual(vals,[402400,524000])
+        self.assertIn("Xác nhận thao tác",approved_prices._FORMS)
+        # 4. web_session.browser_steps accepts Unicode ellipsis placeholder in read mode
+        steps=web_session.browser_steps({"mode":"read","steps_json":'[["menu","Hàng tồn"],["fill","Tìm trong danh sách…","MUOI-HAT"],["inspect"]]'})
+        self.assertEqual(steps[1][1],"Tìm trong danh sách…")

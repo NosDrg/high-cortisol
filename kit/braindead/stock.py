@@ -187,7 +187,12 @@ def browse(p,menu,filters):
             if name=="Từ ngày" and field.get_attribute('type')=='date':
                 value=datetime.strptime(value,'%d-%m-%Y').date().isoformat()
             field.fill(value)
-        p.wait_for_timeout(1400)
+            try:field.blur()
+            except Exception:pass
+        p.wait_for_timeout(2000)
+        if name=="Mã hàng":
+            try:p.wait_for_function("v=>(document.body.innerText||'').includes(v)",arg=str(value),timeout=3000)
+            except Exception:pass
     more=p.get_by_role("button",name=re.compile("^Tải thêm"))
     for _ in range(15):
         if not more.count() or not more.first.is_visible() or not more.first.is_enabled():break
@@ -195,7 +200,12 @@ def browse(p,menu,filters):
         if shown and shown[1]==shown[2]:break
         n=p.locator("main table tbody tr:visible").count()
         more.first.click()
-        p.wait_for_function("n=>document.querySelectorAll('main table tbody tr').length>n",arg=n,timeout=5500)
+        p.wait_for_function(
+            "n=>{const r=document.querySelectorAll('main table tbody tr').length;"
+            "if(r>n)return true;"
+            "const m=(document.body.innerText||'').match(/Đang hiện\\s*([\\d.]+)\\s*\\/\\s*([\\d.]+)/i);"
+            "return Boolean(m&&m[1]===m[2]);}",
+            arg=n,timeout=6000)
         p.wait_for_timeout(120)
     count=re.search(r"Đang hiện\s*([\d.]+)\s*/\s*([\d.]+)",text(p),re.I)
     check(count and count[1]==count[2],"Chưa tải hết bảng "+menu)
@@ -788,20 +798,75 @@ def stock(warehouse,keys,extended=False):
         check(key not in book,"Mã hàng không duy nhất")
         book[key]=dict(qty=amt(row[i+4]),unit=row[i+2],category=row[i+3])
         if extended:book[key]['cost']=amt(row[i+5])
+    if not book and getattr(page,'html',''):
+        # Grouped static layout: one heading per warehouse followed by a table without a warehouse column.
+        from html.parser import HTMLParser
+        class WhTables(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.wh=None;self.found=False;self.in_table=0;self.in_tr=False;self.in_td=False
+                self.cell=[];self.row=[];self.rows=[];self.buf=[]
+            def _flush_heading(self):
+                txt=' '.join(''.join(self.buf).split())
+                self.buf=[]
+                if txt and not self.in_table:
+                    m=re.search(r'(?<![\w-])(KHO-[A-Z0-9-]+)(?![\w-])',txt)
+                    if m:
+                        self.wh=m[1]
+                        if self.wh==warehouse:self.found=True
+            def handle_starttag(self,tag,attrs):
+                if tag in ('h1','h2','h3','h4','h5','h6','section','div','p','caption','table'):
+                    self._flush_heading()
+                if tag=='table':self.in_table+=1
+                elif tag=='tr' and self.in_table:self.in_tr=True;self.row=[]
+                elif tag=='td' and self.in_tr:self.in_td=True;self.cell=[]
+            def handle_endtag(self,tag):
+                if tag=='td' and self.in_td:
+                    self.row.append(' '.join(''.join(self.cell).split()))
+                    self.in_td=False
+                elif tag=='tr' and self.in_tr:
+                    if self.row and self.wh==warehouse:self.rows.append(self.row)
+                    self.in_tr=False
+                elif tag=='table' and self.in_table:self.in_table-=1
+                elif tag in ('h1','h2','h3','h4','h5','h6','p','caption','strong','b','span','div') and not self.in_table:
+                    self._flush_heading()
+            def handle_data(self,data):
+                if self.in_td:self.cell.append(data)
+                elif not self.in_table:self.buf.append(data)
+        wt=WhTables()
+        wt.feed(page.html)
+        wt._flush_heading()
+        if wt.found:
+            for row in wt.rows:
+                if len(row)<(6 if extended else 5) or row[0] not in keys:continue
+                key=row[0]
+                check(key not in book,"Mã hàng không duy nhất")
+                book[key]=dict(qty=amt(row[4]),unit=row[2],category=row[3])
+                if extended:book[key]['cost']=amt(row[5])
     check(bool(book) if extended else set(keys)==set(book),"Thiếu mã trong tồn kho")
     return book,page
 def transfers(data):
     warehouse=data['warehouse']
-    page=menu(w.read(),"chứng từ kho","phiếu kho")
+    try:
+        page=menu(w.read(),"chứng từ kho","phiếu kho","danh sách phiếu kho")
+    except ValueError:
+        page=menu(menu(w.read(),"kho"),"chứng từ kho","phiếu kho","danh sách phiếu kho")
     cutoff=datetime.strptime(data['cutoff'],'%d/%m/%Y')
-    fmt="%d.%m.%Y" if "tu" in available(page,'GET') and 'vt' in available(page,'GET') else "%d/%m/%Y"
-    since=(cutoff+timedelta(days=1)).strftime(fmt)
-    page=criteria(page,[(("kho","ma_kho"),warehouse),(("tu","tu_ngay","ngay_tu"),since)])
+    opts=available(page,'GET')
+    if opts:
+        fmt="%d.%m.%Y" if "tu" in opts and 'vt' in opts else "%d/%m/%Y"
+        since=(cutoff+timedelta(days=1)).strftime(fmt)
+        page=criteria(page,[(("kho","ma_kho"),warehouse),(("tu","tu_ngay","ngay_tu"),since)])
     slips=[]
     for row,links in w.collect(page,limit=125):
         if len(row)<3 or not re.match(re.escape(warehouse)+r"(?:\s|$)",row[2]):continue
-        date=one([v for v in row if re.fullmatch(r"\d\d[./-]\d\d[./-]\d{4}",v)],"Ngày chứng từ chưa rõ")
-        date=re.sub(r"[.-]","/",date)
+        raw_dates=[v for v in row if re.fullmatch(r"\d\d[./-]\d\d[./-]\d{4}|\d{4}-\d\d-\d\d",v)]
+        date=one(raw_dates,"Ngày chứng từ chưa rõ")
+        if re.fullmatch(r"\d{4}-\d\d-\d\d",date):
+            y,m,d=date.split("-")
+            date=f"{d}/{m}/{y}"
+        else:
+            date=re.sub(r"[.-]","/",date)
         if datetime.strptime(date,"%d/%m/%Y")<=cutoff:continue
         typ=row[1].casefold()
         check(typ in ("nhập kho","xuất kho"),"Loại phiếu chưa rõ")

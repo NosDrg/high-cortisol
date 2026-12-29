@@ -1001,7 +1001,7 @@ def browser_steps(args):
                 raise ValueError("Trường không hợp lệ")
             read_filter=bool(re.search(r"(?i)(?:^|[\s_])(?:q|search|query|filter|status|trang_thai|trạng thái|kho|warehouse|dept|phong|phòng|phong_ban|category|loai|loại|type|page|sort|keyword|tu_khoa|từ khóa|loc|lọc|tim|tìm|tìm kiếm|mã hàng|ma_hang|mã|từ ngày|đến ngày|tu_ngay|den_ngay|date|from|to)(?:$|[\s_])",op[1].strip()))
             if args["mode"]!="commit":
-                if not read_filter or not re.fullmatch(r"[\w.\[\]\s-]{1,90}",op[1],re.U):
+                if not read_filter or not re.fullmatch(r"[\w.\[\]\s…-]{1,90}",op[1],re.U):
                     raise ValueError("Trường không hợp lệ")
             elif not re.fullmatch(r"[\w.\[\]-]{1,90}",op[1]):
                 raise ValueError("Trường không hợp lệ")

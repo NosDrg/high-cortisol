@@ -43,8 +43,12 @@ class Values(HTMLParser):
         if tag!='input' or n not in self.names:return
         if n in self.values or x.get('type','text').lower() not in ('number','text') or any(
                 key in x for key in ('disabled','hidden','readonly')):raise ValueError('unexpected control')
-        if not re.fullmatch(r'[0-9]{1,12}',x.get('value','')):raise ValueError('ambiguous price')
-        self.values[n]=int(x['value'])
+        val=x.get('value','')
+        if val=='':
+            self.values[n]=None
+            return
+        if not re.fullmatch(r'[0-9]{1,12}',val):raise ValueError('ambiguous price')
+        self.values[n]=int(val)
 
 def locate(plan):
     home=read()
@@ -72,7 +76,16 @@ def detail(url,sku):
     reader=Values(fields)
     reader.feed(p.html)
     reader.close()
-    return p,index,fields,[reader.values[f] for f in fields]
+    vals=[reader.values[f] for f in fields]
+    if all(v is None for v in vals):
+        # Blank price-change inputs: read unique displayed current prices from detail page text.
+        m_cost=re.findall(r'(?i)giá nhập\s*:\s*([1-9]\d{0,2}(?:[.,]\d{3})+|[1-9]\d{0,11})\s*(?:đ|₫|vnd)\b',p.text)
+        m_sale=re.findall(r'(?i)giá bán\s*:\s*([1-9]\d{0,2}(?:[.,]\d{3})+|[1-9]\d{0,11})\s*(?:đ|₫|vnd)\b',p.text)
+        if len(m_cost)!=1 or len(m_sale)!=1:raise ValueError('ambiguous price')
+        vals=[int(re.sub(r'[.,]','',m_cost[0])),int(re.sub(r'[.,]','',m_sale[0]))]
+    elif any(v is None for v in vals):
+        raise ValueError('ambiguous price')
+    return p,index,fields,vals
 
 links=locate(plan)
 before={k:detail(links[k],k)[-1] for k in plan}
@@ -85,7 +98,17 @@ else:
     for sku,(_,cost,sale) in plan.items():
         p,idx,fields,pair=detail(links[sku],sku)
         if pair!=expected[sku]:raise ValueError('concurrent change')
-        try:submit(p,idx,dict(zip(fields,[str(cost),str(sale)])))
+        try:
+            reply=submit(p,idx,dict(zip(fields,[str(cost),str(sale)])))
+            if reply is not None and 'Xác nhận thao tác' in reply.text:
+                if sku not in reply.text:raise ValueError('confirmation mismatch')
+                cidx,=[i for i,f in enumerate(reply.forms) if f['method']=='POST' and
+                       all(t in ('hidden','submit','button') for _,t in f['fields'])]
+                btns=getattr(reply,'buttons',[])
+                bextra={}
+                if cidx<len(btns) and len(btns[cidx])==1 and btns[cidx][0][1]:
+                    bextra={btns[cidx][0][1]:btns[cidx][0][2]}
+                submit(reply,cidx,bextra)
         except (OSError,TimeoutError,RuntimeError):pass
         if detail(links[sku],sku)[-1]!=[cost,sale]:raise ValueError('readback')
         done.append(sku)
