@@ -1329,3 +1329,17 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         with patch("braindead.vouchers.button_text",new=AsyncMock(return_value="Không liên quan")):
             pt=await wf.find_cash_button("THIEU_CHUNG_TU",(1074,179))
             self.assertIsNone(pt)
+
+    async def test_sales_audit_prompt_distinguishes_quote_inquiry_from_total_request(self):
+        env,d,p,g=setup("http://shop.local:8080/ /app/output/answer.json")
+        env.web_helper=True
+        d.workflow=N(kind="orders",active=True,data={"mail":{},"notes":[]},sales={"requests":{"KH-205":{"mail":"M-107","create":True,"lines":[["SKU1",1,1000]]}},"answer":{"gia_lech":[],"khong_nhan":[]}})
+        await g.dispatch(p,"review_mail",{"data":'{"confirm":true}'},6,200)
+        self.assertIsNotNone(g.pending)
+        params=g.isolated("mock")
+        prompt_text=str(params["messages"][1]["content"])
+        self.assertIn("Bỏ qua thư chỉ hỏi giá",prompt_text)
+        self.assertIn("báo tổng/tổng tiền/tổng cộng",prompt_text)
+        from braindead import sales
+        self.assertIn(r"^\+?\s*Thêm\b",sales._WRITE)
+        self.assertIn('button[type="submit"]:visible',sales._WRITE)

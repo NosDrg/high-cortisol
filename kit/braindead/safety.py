@@ -818,7 +818,9 @@ class Gate:
                    else self.d.price.proposed if fn=='apply_notice' else args)
             data=excerpt(json.dumps(value,ensure_ascii=False,default=str),6500)
             if fn=='review_mail' and getattr(wf,'sales',None):
-                data="Kiểm tra toàn bộ thư đặt hàng còn hiệu lực theo ngày, mọi khách, dòng hàng, giá và thư cần trả lời. Không được bỏ sót khách. "+self.clean(data)
+                data=("Kiểm tra toàn bộ thư đặt hàng còn hiệu lực theo ngày, mọi khách, dòng hàng, giá và thư cần trả lời. "
+                      "Không được bỏ sót khách có đặt hàng hoặc yêu cầu báo tổng tiền (báo tổng/tổng tiền/tổng cộng). "
+                      "Bỏ qua thư chỉ hỏi giá (vd: chỉ nhờ báo giá, chưa đặt hàng, không yêu cầu báo tổng tiền) hoặc thư nhắc việc — không tạo đơn và không trả lời. ")+self.clean(data)
             elif fn=='review_mail' and getattr(wf,'kind',None) in ('tender','match'):
                 proposed=dict(report=wf.reports,copies=wf.copies,actions=value)
                 data=self.clean(json.dumps(proposed,ensure_ascii=False))

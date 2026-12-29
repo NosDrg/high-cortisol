@@ -256,13 +256,26 @@ def spa_order(p,key,r):
     ack(key+'/order')
     for sku,qty,price in r['lines']:
         if any(sku in row for row in rows()):raise ValueError('Đã có mã hàng')
-        if not p.locator('[name="sku"]:visible,[name="productCode"]:visible,[name="ma_hang"]:visible').count():
-            click(p,r'^\+?\s*Thêm(?:\s+(?:dòng|mặt|sản phẩm|chi tiết))?(?:\s+hàng)?$')
-            p.wait_for_timeout(250)
-        fill(p,['sku','productCode','ma_hang'],sku)
-        fill(p,['qty','quantity','so_luong'],qty)
-        fill(p,['price','unitPrice','unit_price','don_gia'],price)
-        click_once(p,r'^Thêm$')
+        sku_sel='[name="sku"]:visible,[name="productCode"]:visible,[name="ma_hang"]:visible,[name="itemCode"]:visible,[name="code"]:visible'
+        if not p.locator(sku_sel).count():
+            add_btn=p.get_by_role('button',name=re.compile(r'^\+?\s*Thêm\b',re.I))
+            if add_btn.count()==1:
+                add_btn.first.click()
+                p.wait_for_timeout(300)
+            else:
+                btns=p.locator('button:visible').all_inner_texts()
+                raise ValueError('Không thấy nút thêm dòng: '+', '.join(b.strip()[:24] for b in btns[:8]))
+        target=p.locator('dialog:visible') if p.locator('dialog:visible').count() else p
+        fill(target,['sku','productCode','ma_hang','itemCode','code'],sku)
+        fill(target,['qty','quantity','so_luong'],qty)
+        fill(target,['price','unitPrice','unit_price','don_gia'],price)
+        sub=target.locator('button[type="submit"]:visible')
+        if sub.count()==1:
+            try:sub.first.click()
+            except Exception as exc:
+                if not isinstance(exc,(RuntimeError,TimeoutError,OSError)) and type(exc).__name__!='TimeoutError':raise
+        else:
+            click_once(target,r'^(?:Thêm|Lưu|Xác nhận)\b')
         p.wait_for_timeout(500)
         goto(p,nav)
         reopen()
