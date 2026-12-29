@@ -1447,3 +1447,10 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         self.assertGreaterEqual(sx,900)
         self.assertLessEqual(sw,175)
         self.assertIn('*(["Up"]*(len(codes)+2))',leave_ui._UI)
+
+    def test_warranty_batch_continuation_guides_to_confirm(self):
+        from pathlib import Path
+        msrc=Path("kit/braindead/mailroom.py").read_text(encoding="utf-8")
+        gsrc=Path("kit/braindead/generalist.py").read_text(encoding="utf-8")
+        self.assertIn('Gọi ngay review_mail với data là {{"confirm":true}} để xử lý lô kế tiếp.',msrc)
+        self.assertIn('Gọi ngay review_mail với data là {"confirm":true} để xử lý lô kế tiếp.',gsrc)

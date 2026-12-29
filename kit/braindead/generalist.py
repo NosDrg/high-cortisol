@@ -298,6 +298,8 @@ class Planner:
                                  getattr(self.d.workflow,'kind',None)=='orders'):
                 return 'Giữ kế hoạch từng thư. Sửa dữ kiện nguồn trước khi ghi.'
             if self.d.ledger.interrupted or (self.d.ledger.checked or self.d.ledger.sent) and self.d.ledger.refresh():
+                if self.d.guided and getattr(self.d.workflow,'batch',None) and not getattr(self.d.workflow,'done',False):
+                    return 'Không bỏ nhóm đang ghi dở. Gọi ngay review_mail với data là {"confirm":true} để xử lý lô kế tiếp.'
                 return "Không bỏ nhóm đang ghi dở. Đọc lại từng mã trước."
             self.d.use_general()
             self.route=None
