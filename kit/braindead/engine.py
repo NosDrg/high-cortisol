@@ -22,168 +22,18 @@ ALLOWED = frozenset("vnptai-hackathon-2026/v-"+x for x in ("swift","flash","pro"
 
 # Harbor runs concurrent agents in one event loop. Share timing only, never task content.
 _NEXT_CALL = weakref.WeakKeyDictionary()
-_CALL_LOG = weakref.WeakKeyDictionary()
 _INTERVAL = 2.55
-_WINDOW_SEC = 60.0
-_RPM_CAP = 18
-_TPM_CAPS = {"v-flash": 72000, "v-swift": 60000, "v-pro": 48000}
 
 
-def _short_model(model):
-    return str(model or "").rsplit("/", 1)[-1]
-
-
-def _prune_window(entries, now):
-    cutoff = now - _WINDOW_SEC
-    if entries and entries[0][0] <= cutoff:
-        entries[:] = [e for e in entries if e[0] > cutoff]
-
-
-def _estimate_tokens(messages):
-    if not isinstance(messages, list):
-        return 0
-    chars, imgs = 0, 0
-    for msg in messages:
-        c = msg.get("content") if isinstance(msg, dict) else ""
-        if isinstance(c, list):
-            for p in c:
-                if isinstance(p, dict) and p.get("type") == "image_url":
-                    imgs += 1
-                elif isinstance(p, dict):
-                    chars += len(str(p.get("text", "")))
-        elif isinstance(c, str):
-            chars += len(c)
-    return max(500, chars // 4 + imgs * 1200)
-
-
-def model_tpm_usage(model, loop=None, now=None):
-    short = _short_model(model)
-    cap = _TPM_CAPS.get(short, 0)
-    if not cap:
-        return 0, 0
-    try:
-        loop = loop or asyncio.get_running_loop()
-    except RuntimeError:
-        return 0, cap
-    entries = _CALL_LOG.get(loop)
-    if not entries:
-        return 0, cap
-    now = time.monotonic() if now is None else now
-    _prune_window(entries, now)
-    return sum(tok for _, m, tok in entries if m == short), cap
-
-
-def model_near_tpm(model, est_tokens=0, threshold=0.80, loop=None, now=None):
-    used, cap = model_tpm_usage(model, loop=loop, now=now)
-    return bool(cap and (used + max(0, int(est_tokens))) >= cap * threshold)
-
-
-def record_tokens(model, tokens, loop=None):
-    tok = max(0, int(tokens or 0))
-    if not tok:
-        return
-    try:
-        loop = loop or asyncio.get_running_loop()
-    except RuntimeError:
-        return
-    entries = _CALL_LOG.setdefault(loop, [])
-    entries.append((time.monotonic(), _short_model(model), tok))
-
-
-async def request_slot(deadline, model=None, est_tokens=0):
+async def request_slot(deadline):
     loop = asyncio.get_running_loop()
     now = time.monotonic()
     start = max(now, _NEXT_CALL.get(loop, 0.0))
-    entries = _CALL_LOG.setdefault(loop, [])
-    _prune_window(entries, start)
-    if len(entries) >= _RPM_CAP:
-        rpm_ready = entries[-_RPM_CAP][0] + _WINDOW_SEC
-        if rpm_ready > start:
-            start = rpm_ready
-            _prune_window(entries, start)
-    short = _short_model(model)
-    cap = _TPM_CAPS.get(short, 0)
-    est = max(0, int(est_tokens or 0))
-    if cap:
-        m_entries = [(ts, tok) for ts, m, tok in entries if m == short and tok > 0]
-        used = sum(tok for _, tok in m_entries)
-        idx = 0
-        while used + est > cap and idx < len(m_entries):
-            ts, tok = m_entries[idx]
-            used -= tok
-            idx += 1
-            if ts + _WINDOW_SEC > start:
-                start = ts + _WINDOW_SEC
     if start + 4 >= deadline:
         raise TimeoutError("No time left to start another request")
     _NEXT_CALL[loop] = start + _INTERVAL
-    entries.append((start, short, est))
     if start > now:
         await asyncio.sleep(start - now)
-
-
-def select_model(by_name, default_model, *, bad=0, stale=0, same_screen=False,
-                 planner_pending=False, planner_error=False, gui=False,
-                 guided=False, price_enabled=False, index=0, checked="",
-                 previous=None, remaining=999, model_timeout=False,
-                 last_pt=0, reviewing=False, audit_ambiguous=False,
-                 pro_busy=False, swift_busy=False):
-    swift = by_name.get("v-swift", default_model)
-    flash = by_name.get("v-flash", swift)
-    pro = by_name.get("v-pro", swift)
-    if reviewing:
-        if audit_ambiguous:
-            return pro
-        if (last_pt > 36000 or swift_busy) and "v-flash" in by_name:
-            return flash
-        return swift
-    if remaining < 48 or (bad and model_timeout) or (last_pt > 36000 and "v-flash" in by_name):
-        return flash
-    if stale and not gui:
-        return flash
-    critical = bool(bad or planner_error or same_screen or (index >= 16 and checked == "missing_or_invalid"))
-    if critical:
-        return pro
-    if (guided or price_enabled) and index == 0 and not planner_pending:
-        if not pro_busy:
-            return pro
-        return flash if swift_busy else swift
-    if planner_pending and "v-flash" in by_name:
-        return flash
-    if (previous and previous[0] in ("document", "shell", "view_image", "photo_read",
-                                     "read_records", "read_packet", "verify_work")
-            and not gui and "v-flash" in by_name):
-        return flash
-    if swift_busy and "v-flash" in by_name:
-        return flash
-    return swift
-
-
-def trim_messages_for_flash(messages, *, max_text=3000, drop_opening_images=False):
-    """Trim oversized text/images when routing to v-flash so prompts never grow unbounded."""
-    if not isinstance(messages, list):
-        return messages
-    out = []
-    last_idx = len(messages) - 1
-    for i, msg in enumerate(messages):
-        c = msg.get("content")
-        keep_imgs = (i == last_idx) or (i == 1 and not drop_opening_images)
-        if isinstance(c, list):
-            parts = []
-            for p in c:
-                if p.get("type") == "image_url":
-                    if keep_imgs:
-                        parts.append(p)
-                else:
-                    txt = str(p.get("text", ""))
-                    if i < last_idx and len(txt) > max_text:
-                        txt = txt[:max_text // 2] + "\n...[đã rút gọn]...\n" + txt[-(max_text // 3):]
-                    parts.append({**p, "text": txt})
-            c = parts or "[ảnh cũ đã rút gọn]"
-        elif isinstance(c, str) and i > 0 and i < last_idx and len(c) > max_text:
-            c = c[:max_text // 2] + "\n...[đã rút gọn]...\n" + c[-(max_text // 3):]
-        out.append({**msg, "content": c})
-    return out
 
 
 _ERR_PREFIX=("Exit ","Traceback","Chưa","Sai ","Lỗi","Không","Đã dừng","ValueError","[conflict]","[unknown]")
@@ -391,15 +241,9 @@ class Engine:
         retried_401 = 0
         for attempt in range(5):
             try:
-                est_tok = _estimate_tokens(cur.get("messages"))
-                await request_slot(self.deadline, model=cur.get("model"), est_tokens=est_tok)
+                await request_slot(self.deadline)
                 timeout = max(1, min(85, self.deadline - time.monotonic() - 3))
                 resp = await self.client.chat.completions.create(**dict(cur, timeout=timeout))
-                u = getattr(resp, "usage", None)
-                if u is not None:
-                    actual = (getattr(u, "prompt_tokens", 0) or 0) + (getattr(u, "completion_tokens", 0) or 0)
-                    if actual > est_tok:
-                        record_tokens(cur.get("model"), actual - est_tok)
                 ch = resp.choices[0] if getattr(resp, "choices", None) else None
                 if ch is not None and getattr(ch, "finish_reason", None) == "length" and not retried_length and self.deadline - time.monotonic() > 14:
                     msg = getattr(ch, "message", None)
@@ -542,19 +386,18 @@ class Engine:
                 await self.save("time_budget")
                 return
             by_name={m.rsplit("/",1)[1]:m for m in self.models}
-            last_pt=next(((s.get("metrics") or {}).get("prompt_tokens",0) for s in reversed(self.trace.get("steps",[])) if s.get("source")=="agent"),0)
-            pro_busy=model_near_tpm(by_name.get("v-pro"), est_tokens=max(last_pt, 4000))
-            swift_busy=model_near_tpm(by_name.get("v-swift"), est_tokens=max(last_pt, 4000))
-            model=select_model(
-                by_name, self.models[0],
-                bad=bad, stale=stale, same_screen=self.delivery.same_screen,
-                planner_pending=bool(self.planner.pending), planner_error=bool(self.planner.last_error),
-                gui=bool(self.delivery.gui), guided=bool(self.delivery.guided),
-                price_enabled=bool(self.delivery.price.enabled), index=index,
-                checked=self.delivery.checked, previous=previous, remaining=remaining,
-                model_timeout=bool(self.trace["extra"].get("model_timeout")),
-                last_pt=last_pt, pro_busy=pro_busy, swift_busy=swift_busy,
-            )
+            model=by_name.get("v-swift",self.models[0])
+            if (bad or stale>=1 or self.delivery.same_screen or self.planner.pending or self.planner.last_error
+                    or self.delivery.gui or self.delivery.archive.active or self.delivery.guided
+                    or self.delivery.price.enabled or self.env.web_helper or (self.delivery.receipts and index<6)
+                    or (index >= 16 and self.delivery.checked=="missing_or_invalid")):
+                model=by_name.get("v-pro",model)
+            if stale and not self.delivery.gui:
+                model=by_name.get("v-flash",model)
+            if previous and previous[0] in ("read_packet","record_catalog","assemble_files") and not bad:
+                model=by_name.get("v-pro",model)
+            if remaining<48 or (bad and self.trace["extra"].get("model_timeout")):
+                model=by_name.get("v-flash",model)
             hint=f"Còn khoảng {remaining} giây, tối đa {self.max_steps-index} lượt."
             if web and not self.delivery.guided and not self.delivery.price.enabled:
                 hint+=" Phiên đã được nạp. Tuyệt đối không xem tệp phiên. Dùng công cụ web được mô tả cuối đề."
@@ -657,8 +500,6 @@ class Engine:
                 history=compact(self.history,44000,keep_images=5)
             if self.delivery.guided and compact_limit>18000:
                 history=compact(self.history,60000,keep_images=3 if self.delivery.gui else 8)
-            if "v-flash" in str(model or ""):
-                history=compact(self.history,min(compact_limit,24000),keep_images=2)
             memory=""
             if self.planner.plan:
                 notes=self.gate.memory()
@@ -734,34 +575,17 @@ class Engine:
             _apply_reasoning(params,params["model"],think=("v-pro" in params["model"]))
             reviewing=self.gate.pending is not None
             if reviewing:
-                audit_ambiguous=(
-                    self.gate.pending[0] in ("recompute","readback")
-                    or self.gate.stats.get("conflict",0)>0
-                    or self.gate.stats.get("uncertain",0)>0
-                    or self.gate.recompute_failures>0
-                    or self.gate.catalog_conflicts>0
-                )
-                model=select_model(
-                    by_name, model, reviewing=True, audit_ambiguous=audit_ambiguous,
-                    last_pt=last_pt, pro_busy=pro_busy, swift_busy=swift_busy,
-                )
+                model=by_name.get("v-pro",model)
                 params=self.gate.isolated(model)
                 params["timeout"]=min(85,remaining-3)
                 tools=params["tools"]
             if retry_visual and 'v-flash' in by_name:
                 params['model']=model=by_name['v-flash']
                 _apply_reasoning(params,params['model'],think=False)
-            if last_pt>36000 and 'v-flash' in by_name and params['model']!=by_name['v-flash']:
+            last_pt=next(((s.get("metrics") or {}).get("prompt_tokens",0) for s in reversed(self.trace.get("steps",[])) if s.get("source")=="agent"),0)
+            if last_pt>50000 and 'v-flash' in by_name and params['model']!=by_name['v-flash']:
                 params['model']=model=by_name['v-flash']
                 _apply_reasoning(params,params['model'],think=False)
-            if 'v-flash' in str(params.get('model') or ''):
-                _apply_reasoning(params,params['model'],think=False)
-                if not reviewing and (last_pt>36000 or compact_limit<=18000):
-                    params['messages']=trim_messages_for_flash(
-                        params['messages'],
-                        max_text=2400 if last_pt>36000 else 3600,
-                        drop_opening_images=(index>=1 and last_pt>36000),
-                    )
             retry_visual=False
             try:
                 r=await self.complete(params)
@@ -811,7 +635,7 @@ class Engine:
                 await self.save("time_budget")
                 return
             step=await self.add(r,model)
-            if step["metrics"]["prompt_tokens"]>=36000 and compact_limit>18000:
+            if step["metrics"]["prompt_tokens"]>=48000 and compact_limit>18000:
                 compact_limit=18000
                 self.trace["extra"]["context_compacted"]=True
             m=r.choices[0].message
