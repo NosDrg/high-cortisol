@@ -1454,3 +1454,8 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         gsrc=Path("kit/braindead/generalist.py").read_text(encoding="utf-8")
         self.assertIn('Gọi ngay review_mail với data là {{"confirm":true}} để xử lý lô kế tiếp.',msrc)
         self.assertIn('Gọi ngay review_mail với data là {"confirm":true} để xử lý lô kế tiếp.',gsrc)
+
+    def test_vouchers_audit_prompt_cross_checks_ocr_status_table(self):
+        from pathlib import Path
+        vsrc=Path("kit/braindead/vouchers.py").read_text(encoding="utf-8")
+        self.assertIn("Đối chiếu cả bảng trạng thái OCR đã chụp",vsrc)

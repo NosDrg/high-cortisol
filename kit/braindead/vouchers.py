@@ -353,7 +353,7 @@ class Workflow:
             self.result=decisions(raw,self.scope,raw.values())
         self.book.plan(self.result)
         self.info['phase']='review'
-        return gate.enqueue('voucher',fn,{},'Tự đối chiếu phạm vi từ bảng gốc. Loại phiếu ngoài tuần, ngoài phòng hoặc đã xử lý. Tính lại từng quyết định theo quy chế và ảnh. Chưa thao tác. '
+        return gate.enqueue('voucher',fn,{},'Tự đối chiếu phạm vi từ bảng gốc. Loại phiếu ngoài tuần, ngoài phòng hoặc đã xử lý. Đối chiếu cả bảng trạng thái OCR đã chụp (cho duyet/cd vs da duyet/dd/tu choi/tc) để tránh nhìn nhầm chữ C và D mờ trên ảnh bảng. Tính lại từng quyết định theo quy chế và ảnh. Chưa thao tác. '
             'Trả verdict match nếu đủ nguồn và xác định được toàn bộ phương án. Bắt buộc decision_json là '+_SCHEMA+_DECISION,
             gate.clean(self.before))
 
