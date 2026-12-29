@@ -278,7 +278,7 @@ async def timeline(s,opening):
         else:primary.extend((name,v))
     def policy(x):
         require(set(x)=={'aliases','maintenance','switches'} and isinstance(x['aliases'],dict) and isinstance(x['maintenance'],dict),'Quy tắc')
-        require(all(k!=v and k in names and isinstance(v,str) and v for k,v in x['aliases'].items()),'Tên dịch vụ')
+        require(all(k!=v and isinstance(k,str) and k and isinstance(v,str) and v for k,v in x['aliases'].items()),'Tên dịch vụ')
         return dict(aliases=x['aliases'],maintenance={k:sorted(v) for k,v in x['maintenance'].items() if v},switches=sorted(x['switches']))
     rule='Trả JSON {"aliases":{"tên phụ":"tên chuẩn ban đầu"},"maintenance":{"tên chuẩn":[giờ nguyên]},"switches":[["tên phụ","YYYY-MM-DD HH:MM:SS","tên chuẩn mới"]]}. Đọc tất cả dòng hiệu lực, bỏ dòng bị gạch và khung bị hủy. Không liệt kê ánh xạ chính nó, giờ là UTC+7. Chỉ khi quy chế đếm ERROR trừ [PROBE] và bảo trì, khoảng thiếu từ hai giờ, JSON theo đề. Các tên trong nhật ký '+encode(names)
     rules=await s.pair('log_rules',rule,primary,policy)

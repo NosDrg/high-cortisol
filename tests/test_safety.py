@@ -1356,3 +1356,25 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             wf.plan_tender({"original":"M-401","valid":{"hdtt":["a.pdf","01.pdf"]},
                             "expired":[],"missing":[],"duplicates":[]})
+
+    async def test_log_timeline_allows_valid_policy_alias_absent_from_logs(self):
+        from braindead import evidence_files
+        lines=[
+            "2026-03-12T00:05:00+07:00 INFO billing Heartbeat OK",
+            "2026-03-12T07:17:01+07:00 ERROR billing ERR-101 timeout",
+        ]
+        saved=[]
+        class StubSession:
+            env=N(task="Báo cáo sự cố ngày 2026-03-12 /app/logs/ /app/output/answer.json")
+            async def script(self,code):
+                return {"billing-2026-03-12.log":"\n".join(lines)}
+            async def pair(self,tag,rule,primary,validator):
+                return validator({"aliases":{"bill-api":"billing"},"maintenance":{},"switches":[]})
+            def watch(self,msg):pass
+            async def save(self,report):saved.append(report)
+        with patch("braindead.evidence_files.docs",new=AsyncMock(return_value=[("quy_che.pdf","ok")])):
+            await evidence_files.timeline(StubSession(),[])
+        self.assertEqual(len(saved),1)
+        self.assertEqual(saved[0]["tong_loi"],1)
+        self.assertEqual(saved[0]["theo_dich_vu"],{"billing":1})
+        self.assertEqual(saved[0]["su_co"][0]["dich_vu"],"billing")
