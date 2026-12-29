@@ -297,6 +297,8 @@ class Planner:
             if self.d.guided and (getattr(self.d.workflow,'mail_session',None) or
                                  getattr(self.d.workflow,'kind',None)=='orders'):
                 return 'Giữ kế hoạch từng thư. Sửa dữ kiện nguồn trước khi ghi.'
+            if self.d.guided and getattr(self.d.workflow,'kind',None)=='warranty' and self.failures==0:
+                return 'Đã có công cụ review_mail đọc sẵn dữ liệu bảo hành và bảng Excel. Gọi review_mail theo hướng dẫn trước; chỉ chuyển general nếu công cụ báo lỗi không xử lý được.'
             if self.d.ledger.interrupted or (self.d.ledger.checked or self.d.ledger.sent) and self.d.ledger.refresh():
                 if self.d.guided and getattr(self.d.workflow,'batch',None) and not getattr(self.d.workflow,'done',False):
                     return 'Không bỏ nhóm đang ghi dở. Gọi ngay review_mail với data là {"confirm":true} để xử lý lô kế tiếp.'

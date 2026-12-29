@@ -1465,3 +1465,18 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         src=Path("kit/braindead/visible_flow.py").read_text(encoding="utf-8")
         self.assertIn("Đặt ready=true ngay khi thấy ô nhập",src)
         self.assertIn("subprocess.check_output(['import','-window','root','png:-']",src)
+
+    def test_generalist_keeps_ready_warranty_specialist_before_any_failure(self):
+        from types import SimpleNamespace as N
+        env,d,p,g=setup("Kiểm tra bảo hành")
+        d.general_only=False
+        d.workflow=N(kind="warranty",mail_session=None,active=True)
+        p.route="assisted"
+        p.failures=0
+        msg=p.revise({"mode":"general","steps":["step1"],"facts":"facts"})
+        self.assertIn("review_mail",msg)
+        self.assertEqual(p.route,"assisted")
+        # After a real failure, switching to general is still allowed
+        p.failures=1
+        msg2=p.revise({"mode":"general","steps":["step1"],"facts":"facts"})
+        self.assertIn("Đã lưu kế hoạch general",msg2)
