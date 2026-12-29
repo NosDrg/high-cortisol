@@ -27,7 +27,14 @@ def exact_id(key,body):
 
 def opened(key):
     main=page.locator('main')
-    link=ui_one(main.get_by_text(key,exact=True))
+    loc=main.get_by_text(key,exact=True)
+    if loc.count()>1:
+        for scope in ('a:visible,button:visible','tbody tr td:first-child'):
+            cand=main.locator(scope).get_by_text(key,exact=True)
+            if cand.count()==1:
+                loc=cand
+                break
+    link=ui_one(loc)
     link.click()
     page.wait_for_timeout(410)
     content=main.inner_text()
@@ -35,7 +42,7 @@ def opened(key):
     return content
 
 def button(label,where=None):
-    loc=(page if where is None else where).get_by_role('button',name=re.compile('^'+label+'$',re.I))
+    loc=(page if where is None else where).get_by_role('button',name=re.compile(r'^[^\w]*(?:'+label+r')$',re.I))
     ui_one(loc).click()
     page.wait_for_timeout(360)
 
@@ -203,13 +210,31 @@ def decide(dept,key,reason):
             or payment_values(row)!=original_vouchers[key]):raise ValueError('Voucher changed')
     body=opened(key)
     if dept not in body or 'Chờ duyệt' not in body:raise ValueError('Changed status')
-    if reason:
-        field=ui_one(page.locator('main select:visible,main input[name="reasonCode"]:visible,main input[name="reason"]:visible'))
+    trigger='Từ chối' if reason else '(?:Phê )?[Dd]uyệt(?: chi)?'
+    reason_sel='select:visible,input[name="reasonCode"]:visible,input[name="reason"]:visible,input[name="reason_code"]:visible,input[name="ma_ly_do"]:visible'
+    def fill_reason(where):
+        field=ui_one(where.locator(reason_sel))
         if field.evaluate('e=>e.tagName')=='SELECT':field.select_option(value=reason)
         else:field.fill(reason)
         if field.input_value()!=reason:raise ValueError('Reason')
-    attempted['decision']=(dept,key,reason)
-    button('Từ chối' if reason else '(?:Phê )?[Dd]uyệt(?: chi)?')
+    if reason and hasattr(page,'locator') and page.locator('main').locator(reason_sel).count():
+        fill_reason(page.locator('main'))
+        attempted['decision']=(dept,key,reason)
+        button(trigger)
+    else:
+        attempted['decision']=(dept,key,reason)
+        button(trigger)
+        if hasattr(page,'locator'):
+            modal=page.locator('dialog:visible,[role=dialog]:visible')
+            if modal.count()!=1:
+                modal=page.locator('main form:visible')
+            if modal.count()==1:
+                if reason and modal.locator(reason_sel).count():
+                    fill_reason(modal)
+                confirm=modal.get_by_role('button',name=re.compile(r'^[^\w]*(?:'+trigger+r'|Xác nhận(?: duyệt| từ chối)?|Lưu)$',re.I))
+                if confirm.count()==1:
+                    confirm.click()
+                    page.wait_for_timeout(450)
     if not check_effect('decision',(dept,key,reason)):raise ValueError('Decision not observed')
 
 def check_effect(stage,proof):

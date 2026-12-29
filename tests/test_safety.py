@@ -1413,3 +1413,9 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(chosen,1)
         self.assertIn("opener.evaluate(\"e=>!e.form\")",shop._PROGRAM)
         self.assertIn("dialog:visible,[role=dialog]:visible",shop._PROGRAM)
+
+    def test_mail_spa_opened_disambiguates_referenced_row_ids(self):
+        from braindead import mail_spa
+        self.assertIn("tbody tr td:first-child",mail_spa.DRIVER)
+        self.assertIn("if loc.count()>1:",mail_spa.DRIVER)
+        self.assertIn("modal=page.locator('dialog:visible,[role=dialog]:visible')",mail_spa.DRIVER)
