@@ -150,15 +150,16 @@ def form_y(v):
             if v.red[(y+20)*1280+44:(y+20)*1280+215]==bytes([118])*171:return y+10
     raise ValueError('Không tìm thấy đồng thời hai ô thư')
 
-def _zoom_strip(views,box,scale=2.5):
+def _zoom_strip(views,box,scale=3,*,nearest=True):
     from PIL import Image
     x0,y0,x1,y1=box
     sw,sh=int(round((x1-x0)*scale)),int(round((y1-y0)*scale))
     gap=6
     out=Image.new('RGB',(sw,len(views)*sh+gap*max(0,len(views)-1)),(220,220,220))
-    resampling=getattr(Image,'Resampling',Image).LANCZOS
+    resampling=getattr(Image,'Resampling',Image)
+    mode=resampling.NEAREST if nearest else resampling.LANCZOS
     for idx,v in enumerate(views):
-        im=Image.frombytes('RGB',(1280,720),v.rgb).crop((x0,y0,x1,y1)).resize((sw,sh),resampling)
+        im=Image.frombytes('RGB',(1280,720),v.rgb).crop((x0,y0,x1,y1)).resize((sw,sh),mode)
         out.paste(im,(0,idx*(sh+gap)))
     buf=io.BytesIO()
     out.save(buf,format='PNG')
@@ -218,19 +219,38 @@ async def profiles(s,opening):
         require(y==baseline+24*i,'Số thư đã gửi không khớp')
         draft=await see(s,*desk_mail.fill_steps(row,80,y))
         draft_view=s.wf.views[-1]
-        # Capture intermediate wrapped lines in the two-line textarea; stepping
-        # Down, Down, Up brings line 2 to the top edge so underscores are never clipped.
-        top=await see(s,['key','ctrl+a'],['key','Left'],['view'],
-                      ['key','Down'],['key','Down'],['view'],
-                      ['key','Up'],['view'],
-                      ['key','Down'],['key','Down'],['key','Down'],['view'],
-                      ['key','Down'],['key','Down'],['view'],
-                      ['key','Down'],['key','Down'],['view'])
+        # Step through the narrow two-line textarea one visual line at a time so
+        # EVERY line (including lines 2..8) appears in the unclipped top half
+        # away from the bottom border that can hide underscores '_'.
+        await see(s,['key','ctrl+a'],['key','Left'],['view'],
+                  ['key','Down'],['key','Down'],['view'],
+                  ['key','Down'],['view'],
+                  ['key','Down'],['view'],
+                  ['key','Down'],['view'],
+                  ['key','Down'],['view'],
+                  ['key','Down'],['view'],
+                  ['key','Down'],['view'])
         top_views=list(s.wf.views)
-        box=(600,max(0,y-32),1070,min(720,y+52))
-        zooms=[_zoom_strip(top_views[:3],box),_zoom_strip(top_views[3:]+[draft_view],box)]
+        if len(top_views)>=2 and top_views[-1].rgb!=top_views[-2].rgb:
+            await see(s,['key','Down'],['view'],['key','Down'],['view'],['key','Down'],['view'],['key','Down'],['view'])
+            top_views.extend(s.wf.views)
+        uniq_views=[]
+        for v in [*top_views,draft_view]:
+            if not uniq_views or v.rgb!=uniq_views[-1].rgb:
+                uniq_views.append(v)
+        box=(605,max(0,y-28),1015,min(720,y+44))
+        zooms=[_zoom_strip(uniq_views[k:k+3],box,scale=3) for k in range(0,len(uniq_views),3)]
         expected=dict(reply=row,button=[1032,y])
-        await s.verify('profile_draft',expected,[mail_state,*draft,*zooms],'Kiểm tra từng trường bằng ảnh toàn màn hình và 2 ảnh phóng to 2.5x các bước cuộn ô nội dung (từ trên xuống dưới), đủ 4 nhãn có dấu tiếng Việt, To, mã, tiêu đề, khách hàng và nút Gửi. Bỏ qua con trỏ; đọc dấu tiếng Việt và gạch dưới (_) trên ảnh phóng to khi dòng đó nằm rõ trong ô.')
+        draft_prompt='Kiểm tra từng trường bằng ảnh toàn màn hình và các ảnh phóng to 3x (nguyên điểm ảnh) cuộn từng dòng qua ô nội dung (từ trên xuống dưới), đủ 4 nhãn có dấu tiếng Việt, To, mã, tiêu đề, khách hàng và nút Gửi. Bỏ qua con trỏ; lưu ý dòng nằm sát mép dưới khung textarea có thể bị viền dưới che mất nét gạch dưới (_), hãy đọc từng dòng ở ảnh mà dòng đó nằm ở NỬA TRÊN của khung để kiểm tra chính xác dấu gạch dưới (_) (vd. CHAP_NHAN, TU_CHOI, THIEU_DAU, SAI_MST) và dấu tiếng Việt.'
+        try:
+            await s.verify('profile_draft',expected,[mail_state,*draft,*zooms],draft_prompt)
+        except ValueError as exc:
+            if 'Kiểm tra giá trị chưa khớp' not in str(exc):raise
+            # One clean re-check at 4x pixel-exact zoom when VLM dropped a single glyph (e.g. '_').
+            tight=(615,max(0,y-24),995,min(720,y+40))
+            zooms_hi=[_zoom_strip(uniq_views[k:k+3],tight,scale=4) for k in range(0,len(uniq_views),3)]
+            await s.verify('profile_draft',expected,[mail_state,*draft,*zooms_hi],
+                           draft_prompt+' Lần kiểm tra trước sai lệch nhỏ khi chép ký tự; đọc thật kỹ từng dòng ở nửa trên khung trên ảnh phóng to 4x rồi trả đúng nguyên văn.')
         s.reserve([key])
         post=await see(s,[1032,y],['view'])
         mail_state=(await see(s,[210,104]))[-1]

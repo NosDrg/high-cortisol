@@ -1728,7 +1728,8 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         import inspect
         from braindead import visible_flow, queue_ui
         src=inspect.getsource(visible_flow.profiles)
-        self.assertIn("['key','Up'],['view']",src)
+        self.assertIn("['key','Down'],['key','Down'],['view']",src)
+        self.assertIn("['key','Down'],['view']",src)
         self.assertIn("đã được kiểm duyệt độc lập ở bước trước",src)
         seq=[['key','ctrl+a'],['key','Left'],['view'],
              ['key','Down'],['key','Down'],['view'],
@@ -1965,3 +1966,32 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         d.ledger.scope.discard("PC-3")
         await d.desk.next_document()
         self.assertTrue(d.desk.complete)
+
+    def test_profile_zoom_strip_preserves_1px_underscore_contrast(self):
+        import base64, io
+        from PIL import Image
+        from braindead import visible_flow
+        from braindead.desk_pixels import View
+
+        im=Image.new("RGB",(1280,720),(255,255,255))
+        # Draw a crisp 1-pixel tall black underscore inside the textarea crop box
+        for x in range(700,708):
+            im.putpixel((x,520),(0,0,0))
+        v=View(im.tobytes())
+        part=visible_flow._zoom_strip([v],(605,500,1015,540),scale=3)
+        raw=base64.b64decode(part["image_url"]["url"].split(",",1)[1])
+        out=Image.open(io.BytesIO(raw))
+        self.assertEqual(out.size,(410*3,40*3))
+        # Every pixel of the 3x-scaled underscore block is pure black (0,0,0) with zero ringing blur
+        for dy in range(3):
+            for dx in range(24):
+                self.assertEqual(out.getpixel(((700-605)*3+dx,(520-500)*3+dy)),(0,0,0))
+        # Verify 1-line-at-a-time 8-view scroll sequence passes queue_ui.validate
+        from braindead import queue_ui
+        steps=[['key','ctrl+a'],['key','Left'],['view'],
+               ['key','Down'],['key','Down'],['view'],
+               ['key','Down'],['view'],['key','Down'],['view'],
+               ['key','Down'],['view'],['key','Down'],['view'],
+               ['key','Down'],['view'],['key','Down'],['view']]
+        payload=queue_ui.validate(steps,True)
+        self.assertEqual(sum(a['type']=='view' for a in payload),8)
