@@ -54,6 +54,7 @@ class Desk:
         self.events=[]
         self.instructions=[]
         self.report=None
+        self.list_amounts={}
 
     async def action(self,op,**args):
         obs=await self.env.call('gui',dict(operation=op,**args))
@@ -123,6 +124,11 @@ if lines:
         if not dept:return []
         self.dept=dept[1]
         self.pending=row_targets(self.env.screen_rows,self.dept)
+        self.list_amounts={}
+        for k,(kx,ky) in self.pending.items():
+            line=" ".join(s for _,b,s in self.env.screen_rows if abs(b-ky)<12)
+            m=re.search(r"(?<!\d)(\d{1,3}(?:[.,]\d{3})+)(?!\d)",line)
+            if m:self.list_amounts[k]=int(re.sub(r"[.,]","",m[1]))
         # Keep the original scope even when the detail requires common tools.
         self.delivery.ledger.screen(self.env.screen_rows)
         self.initial=tool_image(listing)
@@ -133,10 +139,14 @@ if lines:
         await self.click(link)
         policy=await self.action('wait')
         if not tool_image(policy):return []
+        if row_targets(self.env.screen_rows,self.dept):
+            policy=await self.action('wait')
         self.policy_view=tool_image(policy)
         if row_targets(self.env.screen_rows,self.dept):return []
         # Return via the visible left Chromium tab, not the page content.
         listing=await self.click((122,20))
+        if not row_targets(self.env.screen_rows,self.dept):
+            listing=await self.action('wait')
         if not row_targets(self.env.screen_rows,self.dept):return []
         self.accepted={}
         self.rejected={}
@@ -165,17 +175,60 @@ if lines:
         for key,pt in offered.items():
             if key in self.attempted:continue
             header=await self.click(pt)
+            def header_ready(cur_rows):
+                body=plain(" ".join(t for _,y,t in cur_rows if y>90))
+                return (any(key in t for x,y,t in cur_rows if 90<y<245)
+                        and not row_targets(cur_rows,self.dept)
+                        and plain(self.dept) in body
+                        and "cho duyet" in body)
+            if not header_ready(self.env.screen_rows):
+                header=await self.action("wait")
+            if not header_ready(self.env.screen_rows):
+                retry_pt=row_targets(self.env.screen_rows,self.dept).get(key)
+                if retry_pt:
+                    header=await self.click(retry_pt)
+                if not header_ready(self.env.screen_rows):
+                    header=await self.action("wait")
             rows=self.env.screen_rows
             self.list_control=point([(x,y,t) for x,y,t in rows if 95<y<335],r'\bdanh sach\b')
-            if (not any(key in t for x,y,t in rows if 90<y<200)
-                or not any(plain(self.dept) in plain(t) for _,_,t in rows)
-                or not any("cho duyet" in plain(t) for _,_,t in rows)):
+            if not header_ready(rows):
+                self.events.append({"open_fail":key,"reason":"header","rows":[[x,y,t[:40]] for x,y,t in rows[:16]]})
                 return [text("Chưa xác nhận đúng phiếu, bộ phận hoặc trạng thái. Không sửa."),*tool_image(header)]
-            values=[int(m[1].replace(".","")) for _,_,t in rows
-                    if "so tien" in plain(t) for m in [re.search(r"(\d{1,3}(?:\.\d{3})+)",t)] if m]
-            if not values:return [text("Chưa đọc được số tiền."),*tool_image(header)]
-            doc=await self.action("scroll",x=875,y=535,amount=9)
-            if not tool_image(doc) or not any(key in t for x,y,t in self.env.screen_rows if y>100):
+            def _extract_amounts(cur_rows):
+                found=[]
+                for x,y,t in cur_rows:
+                    if "so tien" not in plain(t):continue
+                    line=" ".join(s for _,b,s in cur_rows if abs(b-y)<18)
+                    for m in re.finditer(r"(?<!\d)(\d{1,3}(?:[.,]\d{3})+)(?!\d)",line):
+                        found.append(int(re.sub(r"[.,]","",m[1])))
+                    if not found:
+                        below=" ".join(s for a,b,s in cur_rows if 0<=b-y<=42 and abs(a-x)<180)
+                        for m in re.finditer(r"(?<!\d)(\d{1,3}(?:[.,]\d{3})+)(?!\d)",below):
+                            found.append(int(re.sub(r"[.,]","",m[1])))
+                if not found and "so tien" in plain(" ".join(t for _,y,t in cur_rows if y>90)):
+                    exp=self.list_amounts.get(key)
+                    if exp:
+                        for _,y,t in cur_rows:
+                            if y<=90:continue
+                            for m in re.finditer(r"(?<!\d)(\d{1,3}(?:[.,]\d{3})+)(?!\d)",t):
+                                if int(re.sub(r"[.,]","",m[1]))==exp:
+                                    found.append(exp)
+                return found
+            values=_extract_amounts(rows)
+            if not values:
+                self.events.append({"open_fail":key,"reason":"amount","rows":[[x,y,t[:40]] for x,y,t in rows if 90<y<600][:20]})
+                return [text("Chưa đọc được số tiền."),*tool_image(header)]
+            doc=await self.action("key",key="End")
+            if tool_image(doc)==tool_image(header):
+                doc=await self.action("scroll",x=875,y=535,amount=12)
+            if not tool_image(doc):
+                self.events.append({"open_fail":key,"reason":"scroll_image"})
+                return [text("Cần xem lại chứng từ."),*tool_image(doc)]
+            await self.action("key",key="Home")
+            if not header_ready(self.env.screen_rows):
+                await self.action("wait")
+            if not header_ready(self.env.screen_rows):
+                self.events.append({"open_fail":key,"reason":"after_scroll"})
                 return [text("Cần xem lại chứng từ."),*tool_image(doc)]
             self.current=key
             self.amount=values[0]
@@ -206,8 +259,13 @@ if lines:
         if reason=="UNSURE":
             return "Không đủ bằng chứng. Không ghi."
         if not any(key in s for _,_,s in self.env.screen_rows):
+            await self.action("key",key="Home")
+        if not any(key in s for _,_,s in self.env.screen_rows):
             return "Không thấy mã. Hãy xác minh lại."
         buttons=await self.blue_buttons()
+        if len(buttons)!=2 or abs(buttons[0][0]-buttons[1][0])>35:
+            await self.action("key",key="Home")
+            buttons=await self.blue_buttons()
         if len(buttons)!=2 or abs(buttons[0][0]-buttons[1][0])>35:
             return "Chưa thể xác định đồng thời hai nút, chưa gửi."
         if reason!="APPROVE":
@@ -269,7 +327,8 @@ if lines:
         rows=self.env.screen_rows
         clean=lambda value:re.sub(r"[^a-z0-9]", "",plain(value))
         labels=[plain(t) for _,y,t in rows if 95<y<590]
-        if "xac nhan thao tac" not in labels or not any(t==key for _,y,t in rows if y>250):
+        has_key=any(re.search(r"(?<![\w-])"+re.escape(key)+r"(?![\w-])",t) for _,y,t in rows if 95<y<590)
+        if not any("xac nhan thao tac" in l for l in labels) or not has_key:
             return False
         phrase=" ".join(labels)
         if reason=="APPROVE":
@@ -283,7 +342,7 @@ if lines:
                          for _,y,t in rows)
             return approval and any(172<y<225 and re.match(
                 r"^ban \w{1,3} duyet phieu chi\W+kiem tra lai\b",plain(t)) for _,y,t in rows)
-        return "sap khong duyet" in phrase and any(clean(t)==clean(reason) for _,y,t in rows if y>250)
+        return ("sap khong duyet" in phrase or "sap tu choi" in phrase) and any(clean(reason) in clean(t) for _,y,t in rows if 95<y<590)
 
     def saved(self,key,reason):
         rows=self.env.screen_rows
@@ -291,8 +350,11 @@ if lines:
             s=plain(t)
             if reason=="APPROVE":return "da duyet" in s
             return ("tu choi" in s or "khong duyet" in s or reason.replace("_"," ").lower() in s.replace("_"," ")) and "cho duyet" not in s
-        if any(key in t for _,y,t in rows if 100<=y<=200):
-            if any("tinh trang" in plain(t) and match(t) for _,_,t in rows):return True
+        if any(key in t for _,y,t in rows if 95<=y<=245):
+            for _,y,t in rows:
+                if "tinh trang" in plain(t) or "trang thai" in plain(t):
+                    line=" ".join(s for _,b,s in rows if abs(b-y)<14)
+                    if match(line):return True
         for x,y,t in rows:
             if t==key and y>240 and x<450:
                 if any(abs(y-b)<13 and a>800 and match(c) for a,b,c in rows):return True

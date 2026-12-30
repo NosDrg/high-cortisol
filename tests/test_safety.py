@@ -1678,3 +1678,48 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
             h1,h2,h3=run_g(p1),run_g(p2),run_g(p3)
             self.assertEqual(h1,h2)
             self.assertNotEqual(h1,h3)
+
+    async def test_desk_next_document_waits_for_repaint_and_parses_split_amount(self):
+        from braindead import desk
+        env,d,p,g=setup("Hãy xử lý **tất cả phiếu chi của Phòng Kinh doanh** `http://gui.local:8000` tong_tien_duyet")
+        d.desk.kind="payments"
+        d.desk.dept="Phòng Kinh doanh"
+        d.desk.pending={"PC-4441":(283,397)}
+        d.desk.attempted=set()
+        d.desk.accepted={}
+        d.desk.rejected={}
+        d.desk.sidebar=(55,205)
+        img=[{"type":"image_url","image_url":{"url":"data:image/jpeg;base64,AA=="}}]
+        img2=[{"type":"image_url","image_url":{"url":"data:image/jpeg;base64,BB=="}}]
+        list_rows=[[283,397,"PC-4441"],[450,397,"Phòng Kinh doanh"],[720,397,"16.500.000 đ"],[900,397,"Chờ duyệt"]]
+        detail_rows=[[320,235,"Phiếu chi PC-4441"],[320,360,"Bộ phận"],[520,360,"Phòng Kinh doanh"],[320,400,"Số tiền"],[320,428,"16.500.000 đ"],[320,460,"Tình trạng: Chờ duyệt"]]
+        scrolled_rows=[[320,580,"Trưởng bộ phận: Trần Hữu Nghĩa"]]
+        env.screen_rows=list(list_rows)
+        calls=[]
+        async def fake_action(op,**kw):
+            calls.append((op,kw))
+            if op=="click":
+                env.screen_rows=[]  # Simulate slow Chromium repaint after click
+            elif op=="wait":
+                env.screen_rows=list(detail_rows)
+            elif op=="key" and kw.get("key")=="End":
+                env.screen_rows=list(scrolled_rows)
+                return img2
+            elif op=="key" and kw.get("key")=="Home":
+                env.screen_rows=list(detail_rows)
+            return img
+        d.desk.action=fake_action
+        out=await d.desk.next_document()
+        self.assertEqual(d.desk.current,"PC-4441")
+        self.assertEqual(d.desk.amount,16500000)
+        self.assertTrue(any(op=="wait" for op,_ in calls))
+        self.assertTrue(any(op=="key" and kw.get("key")=="End" for op,kw in calls))
+        self.assertTrue(any(op=="key" and kw.get("key")=="Home" for op,kw in calls))
+        self.assertIn("16500000",out[0]["text"])
+        # Confirm page with merged OCR label and y<250 still matches safely
+        env.screen_rows=[[300,130,"Xác nhận thao tác"],[300,180,"Bạn sắp không duyệt phiếu chi"],[300,210,"Số chứng từ: PC-4441"],[300,235,"Mã lý do: VUOT_HAN_MUC"]]
+        self.assertTrue(d.desk.confirm_page("PC-4441","VUOT_HAN_MUC"))
+        self.assertFalse(d.desk.confirm_page("PC-4441","APPROVE"))
+        # Saved check with split status cells
+        env.screen_rows=[[300,230,"Phiếu chi PC-4441"],[300,400,"Tình trạng"],[460,405,"Từ chối · VUOT_HAN_MUC"]]
+        self.assertTrue(d.desk.saved("PC-4441","VUOT_HAN_MUC"))
