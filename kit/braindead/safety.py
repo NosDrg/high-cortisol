@@ -354,7 +354,14 @@ class Gate:
             elif direct is not None and self.source_images:evidence.extend(self.source_images)
             else:evidence.extend(self.photos)
         evidence.extend(images)
-        evidence.append(text(context))
+        if kind=="recompute":
+            extra_calc=" Khi cộng tổng nhiều khoản tiền, viết rõ từng tổng trung gian (vd. a + b = s1; s1 + c = tổng) và kiểm tra từng hàng chữ số trước khi ghi decision_json."
+            if self.recompute_failures>=1:
+                fields_note=", ".join(self.fix_fields) if self.fix_fields else "số tiền hoặc mốc ngày"
+                extra_calc+=f" Lần đối chiếu trước có sai lệch ở trường {fields_note}; tính lại độc lập từ chứng từ gốc, kiểm tra kỹ từng phép cộng/trừ từng hàng chữ số và mốc ngày cuối cùng."
+            evidence.append(text(context+extra_calc))
+        else:
+            evidence.append(text(context))
         calculating=kind=="recompute"
         system=_DERIVE_SYSTEM if calculating else _SYSTEM
         tool=DERIVE if calculating else REVIEW
@@ -371,10 +378,11 @@ class Gate:
                      'verdict':{'type':'string','enum':['match','conflict','unknown']}},
                     ['evidence','decision_json','verdict'])
         from .engine import _apply_reasoning
+        recompute_retry=(calculating and self.recompute_failures>=1)
         req=dict(model=model,messages=[{"role":"system","content":system},
                     {"role":"user","content":evidence}],tools=[tool],tool_choice="required",
-                    stream=False,parallel_tool_calls=False,max_tokens=3200,temperature=0.05)
-        return _apply_reasoning(req,model,think=("v-pro" in str(model or "")))
+                    stream=False,parallel_tool_calls=False,max_tokens=3200,temperature=0.15 if recompute_retry else 0.05)
+        return _apply_reasoning(req,model,think=(recompute_retry or ("v-pro" in str(model or ""))))
 
     async def application(self,fn,args,value):
         self.observe(fn,value,args.get('note','') if isinstance(args,dict) else '')

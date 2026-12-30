@@ -1636,3 +1636,21 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         d.workflow=wf; wf.batch=[["YC-709","M-709","body",True]]; wf.verified={"YC-701"}
         offered,_=p.offer([wf.tool],"hint",5,200)
         self.assertEqual([t["function"]["name"] for t in offered],["review_mail"])
+
+    def test_recompute_auditor_adds_partial_sum_guidance_and_thinking_on_retry(self):
+        env,d,p,g=setup("Công tác phí /app/.session")
+        d.workflow=N(data={"records":{"DN-6278":{"details":"ok","bill":"ok"}},"policy":"ok"},spec={"rules":["r.pdf"]})
+        g.enqueue("recompute","settle_requests",{"plan_json":'{"DN-6278":{"amount":5090000,"reason":null}}'},"Tính độc lập.")
+        req0=g.isolated("vnpt/v-swift")
+        self.assertEqual(req0["temperature"],0.05)
+        self.assertEqual(req0["extra_body"]["chat_template_kwargs"]["enable_thinking"],False)
+        self.assertIn("tổng trung gian",req0["messages"][1]["content"][-1]["text"])
+        # On retry after mismatch, enable thinking, bump temp slightly, and name only the mismatched field (never candidate value)
+        g.recompute_failures=1
+        g.fix_fields=["DN-6278.amount"]
+        req1=g.isolated("vnpt/v-swift")
+        self.assertEqual(req1["temperature"],0.15)
+        self.assertEqual(req1["extra_body"]["chat_template_kwargs"]["enable_thinking"],True)
+        txt1=req1["messages"][1]["content"][-1]["text"]
+        self.assertIn("DN-6278.amount",txt1)
+        self.assertNotIn("5090000",txt1)
