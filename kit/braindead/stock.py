@@ -231,7 +231,10 @@ def submit(p,field,pattern):
     button=form.get_by_role("button",name=re.compile(pattern,re.I))
     check(button.count()==1,"Nút lưu chưa rõ")
     button.click()
-    p.wait_for_timeout(1250)
+    try:
+        field.first.wait_for(state="hidden",timeout=7000)
+    except Exception:
+        p.wait_for_timeout(1250)
     check(not field.count() or not field.first.is_visible(),"Biểu mẫu chưa đóng, cần xác minh")
 def open_order(p,key):
     listing=browse(p,'Đơn mua',{'Tìm':key})
@@ -274,7 +277,7 @@ def receive(p,edit,before):
                 put(field,edit["qty"][item])
             elif field.count():check(not field.input_value(),"Có dòng nhập ngoài phiếu")
         try:submit(p,note,r"^Lập phiếu$")
-        except (OSError,RuntimeError,TimeoutError):pass
+        except (OSError,RuntimeError,TimeoutError,ValueError):pass
         after=open_order(p,key)
         check(no in text(p),"Thiếu số phiếu trên đơn mua")
         for item,line in before['lines'].items():
@@ -285,7 +288,7 @@ def receive(p,edit,before):
         check(reason.count()==1 and "lý do" in text(p).lower(),"Không xác định được lý do")
         put(reason,"Bên bán giao lần cuối theo phiếu "+no+", không giao phần thiếu.")
         try:submit(p,reason,r"^(?:Đóng đơn(?: mua)?|Xác nhận(?: đóng đơn)?)$")
-        except (OSError,RuntimeError,TimeoutError):pass
+        except (OSError,RuntimeError,TimeoutError,ValueError):pass
         check(open_order(p,key)["status"]=="closed","Chưa xác nhận đóng đơn mua")
 '''
 
@@ -614,8 +617,24 @@ try:
             elif operation=="stock":
                 output=inventory(p,params)
             elif operation in ('inspect_adjust','inspect_receive'):
-                output=verify_saved(params['edit'],params['before'],lambda k:(open_order(p,k),text(p)),
-                                    lambda wh,k:(stocked(p,wh,[k])[k]['qty'],text(p)))
+                def _read_stock(wh,k):
+                    qty=stocked(p,wh,[k])[k]['qty']
+                    slips=browse(p,"Phiếu kho",{"Kho":wh,"Mã hàng":k})
+                    links=dict(p.locator("main table tbody a:visible").evaluate_all("els=>els.map(a=>[a.innerText.trim(),a.href])"))
+                    lines=[]
+                    rec=params['edit'].get('record','')
+                    for r in slips:
+                        line=' '.join(r)
+                        if wh in line and rec and rec in line and r and r[0] in links:
+                            url=links[r[0]]
+                            if urlsplit(url).netloc==urlsplit(p.url).netloc:
+                                p.goto(url,wait_until='domcontentloaded')
+                                p.locator("main").get_by_text(r[0],exact=False).first.wait_for()
+                                p.wait_for_timeout(160)
+                                if re.search(r'(?<![\w/-])'+re.escape(k)+r'(?![\w/-])',text(p)):
+                                    lines.append(line+' '+k)
+                    return qty,'\n'.join(lines)
+                output=verify_saved(params['edit'],params['before'],lambda k:(open_order(p,k),text(p)),_read_stock)
             elif operation in ("adjust","receive"):
                 for edit in params["plan"]:
                     if operation=="adjust":
@@ -717,7 +736,7 @@ def adjust(p,edit):
     ref=p.locator('input[name="countRef"]:visible')
     put(ref,edit["record"])
     try:submit(p,ref,r"^Lập phiếu$")
-    except (OSError,RuntimeError,TimeoutError):pass
+    except (OSError,RuntimeError,TimeoutError,ValueError):pass
     p.reload(wait_until="domcontentloaded")
     actual=stocked(p,warehouse,[key])[key]["qty"]
     check(actual==before+edit["qty"],"Chưa xác minh được tồn sau điều chỉnh")

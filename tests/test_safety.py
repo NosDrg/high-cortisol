@@ -1579,3 +1579,17 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(safety.risk("work_queue",{"steps_json":click_steps,"note":"Chọn TT=DD rồi Lưu."},d))
         self.assertTrue(safety.risk("work_queue",{"steps_json":click_steps,"note":"Bấm link 'Đơn chờ duyệt công nợ' rồi mở DH-1 bấm Duyệt."},d))
         self.assertTrue(safety.risk("work_queue",{"steps_json":'[["key","ctrl+s"],["view"]]',"note":"Lưu."},d))
+
+    def test_stock_spa_submit_waits_for_hidden_and_inspect_adjust_checks_slip(self):
+        from braindead import stock
+        # 1. SPA submit waits cleanly for modal field to hide (up to 7s) and adjust/receive recover via authoritative readback
+        self.assertIn('field.first.wait_for(state="hidden",timeout=7000)',stock._WEB)
+        self.assertIn('except (OSError,RuntimeError,TimeoutError,ValueError):pass',stock._INVENTORY)
+        self.assertIn('browse(p,"Phiếu kho",{"Kho":wh,"Mã hàng":k})',stock._EXECUTE)
+        # 2. verify_saved confirms adjust only when qty matches AND slip line proves key+warehouse+record
+        ns={"re":__import__("re")}
+        exec(stock._VERIFY,ns)
+        edit={"warehouse":"KHO-HK","record":"BBKK-2611-HK","key":"DA-AD50","qty":-3,"old":282}
+        self.assertEqual(ns["verify_saved"](edit,{},None,lambda wh,k:(279,"KK-0003 KHO-HK BBKK-2611-HK DA-AD50")),"DA-AD50")
+        self.assertIsNone(ns["verify_saved"](edit,{},None,lambda wh,k:(279,"KHO-HK DA-AD50 279")))
+        self.assertIsNone(ns["verify_saved"](edit,{},None,lambda wh,k:(282,"KK-0003 KHO-HK BBKK-2611-HK DA-AD50")))
