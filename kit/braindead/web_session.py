@@ -474,7 +474,7 @@ def browser(*, read_only=False):
                 route.abort("failed")
 
     with sync_playwright() as pw:
-        engine = pw.chromium.launch(headless=True, timeout=6000)
+        engine = pw.chromium.launch(headless=True, timeout=14000)
         try:
             context = engine.new_context(service_workers="block", locale="vi-VN")
             context.set_default_timeout(4500)
@@ -887,7 +887,18 @@ async def prepare_web(container) -> str:
             promos = "quy chế định giá" in task_text.casefold()
             browser_code = _BROWSER + f"\n_supplier={name!r}\n_check_promos={promos!r}\n"
             render = actions.program(f"source={browser_code!r}\nsupplier={name!r}\ncheck_promos={promos!r}\n" + _RENDER)
-            result = await container._exec(render, seconds=32 if name else 21)
+            render_sec = 38 if name else 30
+            result = None
+            for attempt in range(2):
+                try:
+                    result = await container._exec(render, seconds=render_sec)
+                except TimeoutError:
+                    if attempt == 0:
+                        continue
+                    raise
+                if result == "BDFAIL launch TimeoutError" and attempt == 0:
+                    continue
+                break
             if re.fullmatch(r"BDFAIL (?:install|import|launch|read|supplier) [a-zA-Z]{1,40}", result):
                 usage += "\nTrình duyệt chưa sẵn sàng (" + result + ")."
             elif result.startswith(("BDBROWSER ", "BDCACHED ")) and len(result) <= 5400:

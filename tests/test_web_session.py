@@ -429,6 +429,23 @@ class WebTests(unittest.IsolatedAsyncioTestCase):
             self.w.submit(self.w.read(), 0, {})
         self.assertEqual(self.conn.request.call_count, 2)
 
+    async def test_spa_cold_start_launch_timeout_retries_once(self):
+        calls = []
+        async def fake_exec(cmd, seconds=9):
+            calls.append(seconds)
+            if len(calls) == 1:
+                return 'BDSPA "Đang tải ứng dụng..."'
+            if len(calls) == 2:
+                return "BDFAIL launch TimeoutError"
+            return 'BDBROWSER "Đơn đặt hàng và Nhập kho"'
+        box = SimpleNamespace(task=TASK, _exec=fake_exec)
+        hint = await web.prepare_web(box)
+        self.assertIn("from bdbrowser import browser", hint)
+        self.assertEqual(box.spa_probe, "ready")
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(calls[1], 30)
+        self.assertIn("timeout=14000", web._BROWSER)
+
 
 if __name__ == "__main__":
     unittest.main()
