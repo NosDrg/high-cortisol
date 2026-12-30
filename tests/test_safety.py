@@ -1480,3 +1480,9 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         p.failures=1
         msg2=p.revise({"mode":"general","steps":["step1"],"facts":"facts"})
         self.assertIn("Đã lưu kế hoạch general",msg2)
+
+    def test_visible_flow_credit_readback_clarifies_post_save_outcome(self):
+        from pathlib import Path
+        src=Path("kit/braindead/visible_flow.py").read_text(encoding="utf-8")
+        self.assertIn("SAU KHI ĐÃ BẤM nút xác nhận lưu kết quả",src)
+        self.assertIn("KHÔNG coi trạng thái Đã duyệt/Từ chối hiện tại là đơn ngoài phạm vi",src)

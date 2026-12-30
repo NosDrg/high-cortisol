@@ -484,7 +484,7 @@ async def credit(s,opening):
         s.reserve([oid])
         result=await see(s,button,['view'],['wait'],['view'])
         await s.verify('credit_readback',dict(order=oid,approved=not reason,reason=reason),result,
-                       'Kiểm tra đã duyệt hoặc đã từ chối đúng đơn trên màn hình sau khi lưu, đúng lý do nếu từ chối.')
+                       'Bước này kiểm tra SAU KHI ĐÃ BẤM nút xác nhận lưu kết quả cho đơn vừa xử lý (tính hợp lệ theo quy chế/hạn mức và trạng thái Chờ duyệt công nợ ban đầu đã được kiểm duyệt ở bước trước, KHÔNG yêu cầu bảng công nợ hay quy chế trên màn hình này và KHÔNG coi trạng thái Đã duyệt/Từ chối hiện tại là đơn ngoài phạm vi). Chỉ xác minh trên màn hình sau lưu đúng mã đơn, trạng thái đã chuyển sang Đã duyệt (nếu approved=true, reason=null) hoặc Từ chối kèm đúng mã lý do (nếu approved=false).')
         s.observed([oid])
         last=await see(s,[525,110],[1116,179])
     await s.verify('credit_none_left',dict(pending=0),last,'Danh sách đã lọc Chờ duyệt công nợ phải trống.')
