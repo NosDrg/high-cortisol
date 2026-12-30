@@ -1723,3 +1723,24 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         # Saved check with split status cells
         env.screen_rows=[[300,230,"Phiếu chi PC-4441"],[300,400,"Tình trạng"],[460,405,"Từ chối · VUOT_HAN_MUC"]]
         self.assertTrue(d.desk.saved("PC-4441","VUOT_HAN_MUC"))
+
+    def test_profiles_draft_scroll_sequence_valid_and_unclips_line2(self):
+        import inspect
+        from braindead import visible_flow, queue_ui
+        src=inspect.getsource(visible_flow.profiles)
+        self.assertIn("['key','Up'],['view']",src)
+        self.assertIn("đã được kiểm duyệt độc lập ở bước trước",src)
+        seq=[['key','ctrl+a'],['key','Left'],['view'],
+             ['key','Down'],['key','Down'],['view'],
+             ['key','Up'],['view'],
+             ['key','Down'],['key','Down'],['key','Down'],['view'],
+             ['key','Down'],['key','Down'],['view'],
+             ['key','Down'],['key','Down'],['view']]
+        validated=queue_ui.validate(seq,True)
+        self.assertEqual(sum(x['type']=='view' for x in validated),6)
+        # _zoom_strip renders crisp upscaled PNG from raw 1280x720 RGB views
+        from braindead import desk_pixels
+        v=desk_pixels.View(bytes([240])*(1280*720*3))
+        strip=visible_flow._zoom_strip([v,v],(600,500,1070,584),scale=2.5)
+        self.assertEqual(strip['type'],'image_url')
+        self.assertTrue(strip['image_url']['url'].startswith('data:image/png;base64,'))

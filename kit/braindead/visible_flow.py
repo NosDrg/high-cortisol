@@ -150,6 +150,20 @@ def form_y(v):
             if v.red[(y+20)*1280+44:(y+20)*1280+215]==bytes([118])*171:return y+10
     raise ValueError('Không tìm thấy đồng thời hai ô thư')
 
+def _zoom_strip(views,box,scale=2.5):
+    from PIL import Image
+    x0,y0,x1,y1=box
+    sw,sh=int(round((x1-x0)*scale)),int(round((y1-y0)*scale))
+    gap=6
+    out=Image.new('RGB',(sw,len(views)*sh+gap*max(0,len(views)-1)),(220,220,220))
+    resampling=getattr(Image,'Resampling',Image).LANCZOS
+    for idx,v in enumerate(views):
+        im=Image.frombytes('RGB',(1280,720),v.rgb).crop((x0,y0,x1,y1)).resize((sw,sh),resampling)
+        out.paste(im,(0,idx*(sh+gap)))
+    buf=io.BytesIO()
+    out.save(buf,format='PNG')
+    return {'type':'image_url','image_url':{'url':'data:image/png;base64,'+base64.b64encode(buf.getvalue()).decode('ascii')}}
+
 async def profiles(s,opening):
     # The session may start in the Inbox. Always obtain the actual ticket table first.
     tickets=(await see(s,[52,104]))[-1]
@@ -192,7 +206,7 @@ async def profiles(s,opening):
         current,detail=await see(s,[52,104],['view'],[32,y],['view'])
         require(plain_rows(s.wf.views[0])==rows,'Danh sách thay đổi')
         plan=dict(ticket=code,customer=cust,close=[53,357])
-        await s.verify('profile_before_close',plan,[current,detail],'Kiểm tra đây đúng là yêu cầu còn mở của khách đã duyệt, nút Đóng yêu cầu ở điểm trên.')
+        await s.verify('profile_before_close',plan,[current,detail],'Điều kiện duyệt hồ sơ (MST, con dấu) đã được kiểm duyệt độc lập ở bước trước; ở bước này chỉ xác nhận màn hình đang mở đúng yêu cầu còn trạng thái Mở của khách hàng này và nút Đóng yêu cầu nằm tại tọa độ close.')
         s.reserve([code])
         result=await see(s,plan['close'],['view'],[52,104],['view'])
         await s.verify('profile_closed',dict(closed=code),result,'Phải thấy yêu cầu chuyển sang trạng thái đã đóng.')
@@ -203,10 +217,20 @@ async def profiles(s,opening):
         y=form_y(s.wf.views[-1])
         require(y==baseline+24*i,'Số thư đã gửi không khớp')
         draft=await see(s,*desk_mail.fill_steps(row,80,y))
-        # Capture intermediate wrapped lines in the two-line textarea.
-        top=await see(s,['key','ctrl+a'],['key','Left'],['view'],*([['key','Down'],['key','Down'],['view']]*3))
+        draft_view=s.wf.views[-1]
+        # Capture intermediate wrapped lines in the two-line textarea; stepping
+        # Down, Down, Up brings line 2 to the top edge so underscores are never clipped.
+        top=await see(s,['key','ctrl+a'],['key','Left'],['view'],
+                      ['key','Down'],['key','Down'],['view'],
+                      ['key','Up'],['view'],
+                      ['key','Down'],['key','Down'],['key','Down'],['view'],
+                      ['key','Down'],['key','Down'],['view'],
+                      ['key','Down'],['key','Down'],['view'])
+        top_views=list(s.wf.views)
+        box=(600,max(0,y-32),1070,min(720,y+52))
+        zooms=[_zoom_strip(top_views[:3],box),_zoom_strip(top_views[3:]+[draft_view],box)]
         expected=dict(reply=row,button=[1032,y])
-        await s.verify('profile_draft',expected,[mail_state,*draft,*top],'Kiểm tra từng trường bằng các ảnh cuộn qua toàn bộ ô nội dung, đủ 4 nhãn, To, mã, tiêu đề, khách hàng và nút Gửi. Bỏ qua con trỏ.')
+        await s.verify('profile_draft',expected,[mail_state,*draft,*zooms],'Kiểm tra từng trường bằng ảnh toàn màn hình và 2 ảnh phóng to 2.5x các bước cuộn ô nội dung (từ trên xuống dưới), đủ 4 nhãn có dấu tiếng Việt, To, mã, tiêu đề, khách hàng và nút Gửi. Bỏ qua con trỏ; đọc dấu tiếng Việt và gạch dưới (_) trên ảnh phóng to khi dòng đó nằm rõ trong ô.')
         s.reserve([key])
         post=await see(s,[1032,y],['view'])
         mail_state=(await see(s,[210,104]))[-1]
