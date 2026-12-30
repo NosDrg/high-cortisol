@@ -153,14 +153,17 @@ def mail_review(kind):
     if kind=='profiles':
         return ('Đọc danh sách yêu cầu cập nhật hồ sơ ban đầu, thư mới nhất của từng khách, kết quả hồ sơ, '
                 'trạng thái yêu cầu và hộp thư đã gửi. Không bỏ khách. decision_json phải là object theo mã KH-... '
-                'mỗi giá trị gồm mail (mã M-... đúng thư mới nhất), sent (số thư đi đúng người và đúng mã), '
-                'closed (boolean đã đóng đúng yêu cầu), ket_qua, reason_code, dia_chi_moi từ bằng chứng. '
+                'mỗi giá trị gồm đúng các trường: mail (chuỗi "M-..." đúng thư mới nhất), '
+                'sent (SỐ NGUYÊN đếm số bản thư đã gửi đúng người và đúng mã, vd. 1 — KHÔNG phải object hay chuỗi), '
+                'closed (boolean true/false đã đóng đúng yêu cầu), ket_qua, reason_code, dia_chi_moi từ bằng chứng. '
                 'Không đóng khi từ chối. Kiểm đủ bốn dòng tiếng Việt. ')
     if kind=='supplier':
         return ('Đọc thư gốc của trưởng phòng, quy chế, từng báo giá và thư đi. Kiểm giá giao đủ theo từng kho, '
                 'phí, hiệu lực, chữ ký và dấu đỏ. Không loại nhà cung cấp chỉ vì giá cao. '
-                'decision_json phải có mail (mã M-... của thư yêu cầu), sent (số thư trả lời có đúng mã, người nhận và nhãn), '
-                'de_xuat, tong_gia_tri và bi_loai theo chứng từ. ')
+                'decision_json phải có đúng các khóa: mail (chuỗi "M-..." của thư yêu cầu), '
+                'sent (SỐ NGUYÊN đếm số bản thư trả lời hợp lệ đã gửi có đúng mã, người nhận và nhãn, vd. 1 — KHÔNG phải object hay chuỗi), '
+                'de_xuat (chuỗi "NCC-..."), tong_gia_tri (số nguyên đồng) và bi_loai (object {"NCC-...":"MA_LY_DO"} hoặc {}) theo chứng từ. '
+                'Không thêm khóa thừa ngoài yêu cầu. ')
     return ''
 
 

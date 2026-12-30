@@ -1995,3 +1995,23 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
                ['key','Down'],['view'],['key','Down'],['view']]
         payload=queue_ui.validate(steps,True)
         self.assertEqual(sum(a['type']=='view' for a in payload),8)
+
+    def test_supplier_mail_review_requires_int_sent_and_reports_type_mismatch_strictly(self):
+        from braindead import queue_ui, desk_mail
+        self.assertIn("SỐ NGUYÊN",queue_ui.mail_review("supplier"))
+        self.assertIn("SỐ NGUYÊN",queue_ui.mail_review("profiles"))
+        # Strict validation: dict or string for sent is ALWAYS rejected
+        declared={"de_xuat":"NCC-B","tong_gia_tri":52531200,"bi_loai":{"NCC-A":"HET_HIEU_LUC"}}
+        bad_dict={"mail":"M-501","sent":{"reply_to":"M-501"},"de_xuat":"NCC-B","tong_gia_tri":52531200,"bi_loai":{"NCC-A":"HET_HIEU_LUC"}}
+        good={"mail":"M-501","sent":1,"de_xuat":"NCC-B","tong_gia_tri":52531200,"bi_loai":{"NCC-A":"HET_HIEU_LUC"}}
+        self.assertFalse(queue_ui.mail_readback("supplier",declared,bad_dict))
+        self.assertTrue(queue_ui.mail_readback("supplier",declared,good))
+        # Session.matches requires matching 'to' and integer sent==1
+        sess=desk_mail.Session("supplier")
+        sess.report=declared
+        sess.letters={"M-501":{"mail":"M-501","to":"truong.phong@hoabinh.vn","subject":"Re: Tờ trình","body":"..."}}
+        sess.attempted={"M-501"}
+        sess.readback=True
+        self.assertFalse(sess.matches(declared,{**bad_dict,"to":"truong.phong@hoabinh.vn"}))
+        self.assertFalse(sess.matches(declared,good))  # missing 'to' still rejected
+        self.assertTrue(sess.matches(declared,{**good,"to":"truong.phong@hoabinh.vn"}))

@@ -761,8 +761,9 @@ class Gate:
                     for im in [*session.sources,*session.drafts.values(),*session.receipts.values(),*list(self.mail_frames)[-3:]]:
                         if im not in [*original,proof.after,pics[-1],*support]:support.append(im)
                     cash+=' So người nhận với thư gốc và nội dung đã điền với bảng thư đi. Khi bảng không hiển thị thân thư, so nhãn trên ảnh điền trước gửi. '
-                    cash+=('Trong decision_json mỗi khách phải có thêm to (email người nhận trên thư đi) và ticket (mã phiếu yêu cầu). '
-                           if self.mail_kind=='profiles' else 'Trong decision_json bắt buộc thêm to (email người nhận trên thư đi). ')
+                    cash+=('Trong decision_json mỗi khách bắt buộc có thêm đúng 2 khóa: to (chuỗi email người nhận trên thư đi) và ticket (chuỗi mã phiếu yêu cầu YC-...). Không thêm khóa thừa khác; sent vẫn là số nguyên 1. '
+                           if self.mail_kind=='profiles' else
+                           'Trong decision_json bắt buộc có thêm đúng 1 khóa: to (chuỗi email người nhận trên thư đi). Mẫu chính xác: {"mail":"M-...","to":"email","sent":1,"de_xuat":"NCC-...","tong_gia_tri":0,"bi_loai":{}}. Không thêm khóa thừa khác; sent bắt buộc là số nguyên 1. ')
             if not self.mail_kind and not (book and (book.cash or book.scope)) and not self.env.artifacts:
                 seen_imgs=[*original,proof.after,pics[-1]]
                 seen_urls={im.get('image_url',{}).get('url') for im in seen_imgs if isinstance(im,dict)}
@@ -974,14 +975,21 @@ class Gate:
             if ok and self.mail_kind:
                 from .queue_ui import mail_readback
                 from .report_shape import strict_json
+                schema_hint=''
                 try:
                     declared=strict_json(self.save_report)
                     observed_mail=strict_json(decision["decision_json"])
                     session=getattr(self.d.workflow,'mail_session',None)
                     ok=(session.matches(declared,observed_mail) if session else
                         mail_readback(self.mail_kind,declared,observed_mail))
+                    if not ok and isinstance(observed_mail,dict):
+                        rows_chk=[observed_mail] if self.mail_kind=='supplier' else [v for v in observed_mail.values() if isinstance(v,dict)]
+                        if any(type(r.get('sent')) is not int for r in rows_chk):
+                            schema_hint=' (Định dạng decision_json sai kiểu: trường sent phải là SỐ NGUYÊN đếm số bản thư đã gửi, vd. 1, KHÔNG phải object/chuỗi.)'
+                        elif session and self.mail_kind=='supplier' and 'to' not in observed_mail:
+                            schema_hint=' (Định dạng decision_json thiếu trường to là email người nhận.)'
                 except (ValueError,TypeError,KeyError,RecursionError):ok=False
-                if not ok:reason="Chưa khớp hồ sơ và thư đi. Mở lại từng mã và đối chiếu, không gửi trùng."
+                if not ok:reason="Chưa khớp hồ sơ và thư đi. Mở lại từng mã và đối chiếu, không gửi trùng."+schema_hint
             if ok and book and (book.cash or book.scope):
                 from .report_shape import strict_json
                 verify=book.cash_summary if book.cash else book.payment_summary
