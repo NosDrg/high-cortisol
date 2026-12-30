@@ -144,7 +144,7 @@ _ADVICE={
  'supplier':'Mở thư yêu cầu, tài liệu quy chế, và các báo giá trong từng thư. Đối chiếu số lượng từng kho, phí, hiệu lực, ngày giao và dấu. Trở lại hộp thư, cuộn xuống form. Chỉ trả lời thư yêu cầu đúng một lần. Điền bằng Tab. Ghi đúng 3 dòng có dấu theo đề.',
  'profiles':'Xem Yêu cầu hỗ trợ và MST, nhớ mã KH. Trong hộp thư chỉ mở bản mới nhất từng KH. Bấm liên kết ảnh để xem dấu, MST, địa chỉ. Phân biệt MST và mã KH. Chỉ đóng yêu cầu đúng, trả lời một lần từng thư trong phạm vi. Form có 4 ô Đến, Tiêu đề, Mã thư trả lời, Nội dung rồi nút Gửi. Dùng Tab.',
  'credit':'Xem quy chế bán chịu và lọc bằng nút Chờ duyệt công nợ. Mở từng đơn và khách hàng, lấy hạn mức, hóa đơn, thu, xét thứ tự, chỉ xử lý đơn chờ. Đọc lại quyết định sau xác nhận.',
- 'vacation':'Đọc quy chế rồi mở chi tiết từng mã đúng phòng ban đang chờ, hồ sơ, giấy tờ, ngày nghỉ. Nếu là bảng, dùng cột TT chọn trạng thái, Mã LD cho lý do rồi bấm Lưu. Đừng thay đổi ngoài phòng. Kiểm tra lại sau lưu.',
+ 'vacation':'Quy chế PDF đã đọc sẵn ở ảnh đầu nếu có, KHÔNG mở lại tab PDF. Cuộn XUỐNG dùng số DƯƠNG (vd. ["scroll",700,450,8]), cuộn LÊN mới dùng số âm. Nếu bảng có ô Lọc thì lọc ngay theo tên phòng ban. Mở chi tiết từng mã đúng phòng đang chờ, đối chiếu hồ sơ, quỹ phép, ngày lễ, giấy tờ. Để về danh sách, bấm liên kết Danh sách / Nghỉ phép / Đơn nghỉ phép ở đầu trang (KHÔNG dùng alt+Left sau khi bấm Lưu vì trình duyệt có thể hiện lại biểu mẫu cũ, và không bấm ctrl+1 khi đang ở tab 1). Khi đã thấy "Đã lưu" hoặc "Không có thay đổi nào để lưu", không bấm Lưu lại mà về danh sách kiểm tra trạng thái thật. Bước chỉ đọc/mở đơn/mở dropdown/về danh sách thì viết note ngắn gọn chỉ nêu thao tác xem (không ghi từ duyệt/từ chối/lưu ở bước chỉ đọc). Đừng thay đổi ngoài phòng. Kiểm tra lại sau lưu.',
  'cash':'Dựa trên vị trí từng dòng và cột ngày của bảng đang hiển thị. Chỉ xem các dòng có ngày trong tuần yêu cầu. Gộp bấm từng dòng và ["view"] để đọc chứng từ. Xử lý theo đúng thứ tự, số dư và ưu tiên lý do. Với từ chối, chọn lý do đúng trong danh sách rồi bấm từ chối, kiểm tra sau từng quyết định. Ghi tổng thực tế.',
  'viewer':'Đọc từng trang tăng dần, cuộn hoặc thu nhỏ nếu cần. Đọc nhãn và thứ tự ô bên dưới. Dùng enter_answers khi đủ dữ liệu, kiểm tra lại các giá trị đã nhập trên ảnh rồi bấm Lưu đáp án bằng work_queue trước khi kết thúc.'
 }
@@ -254,6 +254,53 @@ class Workflow:
             self.env.ui_verified=False
         return out if pics else "Chưa có ảnh kiểm tra. Dùng work_queue với [[\"view\"]], không gửi lại giao dịch."
 
+    async def _preload_policy(self):
+        """Pre-read the visible policy PDF link on remote vacation apps so policy + list are pinned upfront."""
+        from . import screen_reader
+        try:
+            if not getattr(self.env,'screen_ocr',False):
+                self.env.screen_ocr=await screen_reader.setup(self.env)
+            if not getattr(self.env,'screen_ocr',False):return None
+            prog=(_TRANSPORT+'\n'+screen_reader._FUNCTIONS+
+                  "import tempfile\n"
+                  "try:\n"
+                  "    raw=invoke(None)\n"
+                  "    with tempfile.NamedTemporaryFile(dir='/tmp',suffix='.png') as f:\n"
+                  "        f.write(raw);f.flush()\n"
+                  "        print(json.dumps(read_screen(f.name),ensure_ascii=False))\n"
+                  "except Exception:\n"
+                  "    print('[]')\n")
+            raw=await self.env._exec(actions.program(prog,isolated=True),seconds=22)
+            rows=json.loads(raw)
+            if not isinstance(rows,list):return None
+            pdf_pt=None
+            for row in rows:
+                try:
+                    bx,by,txt=row
+                    if type(bx)==int and type(by)==int and 1<=bx<1280 and 90<=by<=340 and re.search(r'quy che|pdf',_plain(str(txt))):
+                        pdf_pt=[bx,by];break
+                except (ValueError,TypeError):pass
+            if not pdf_pt:return None
+            res=await self.execute([pdf_pt,['wait'],['wait'],['view'],['click',950,400],['scroll',700,400,4],['view'],['key','End'],['view'],['key','ctrl+1'],['wait'],['view']])
+            if not isinstance(res,list):return None
+            pics=[m for m in res if isinstance(m,dict) and m.get('type')=='image_url']
+            if len(pics)<2:return None
+            pdf_pics=[]
+            for p in pics[:-1]:
+                if p not in pdf_pics:pdf_pics.append(p)
+            list_pic=pics[-1]
+            self.d.desk.policy_view=[*pdf_pics,list_pic]
+            self.d.interacted=False
+            self.d.same_screen=False
+            self.env.acted=False
+            if self.d.proof:
+                self.d.proof.submitted=False
+                self.d.proof.after=None
+            return [label('Quy chế nghỉ phép (đã đọc sẵn từ liên kết PDF, KHÔNG cần mở lại tab PDF):'),*pdf_pics,
+                    label('Danh sách đơn nghỉ phép hiện tại (tab 1):'),list_pic]
+        except (ValueError,TypeError,RuntimeError,OSError,TimeoutError):
+            return None
+
     async def prepare(self,web):
         if not self.kind:return []
         out=[]
@@ -271,7 +318,10 @@ class Workflow:
                 if not self.views or self.views[-1].layout(self.kind):break
                 initial=await self.execute([['wait'],['wait'],['view']])
         if not isinstance(initial,list):return []
-        out.extend(initial)
+        preloaded=None
+        if self.remote and self.kind=="vacation" and ('quy che' in _plain(self.env.task) or 'pdf' in _plain(self.env.task)):
+            preloaded=await self._preload_policy()
+        out.extend(preloaded if preloaded else initial)
         self.active=True
         contract={'supplier':{'de_xuat','tong_gia_tri','bi_loai'},'profiles':{'khach_hang'}}
         if self.kind in contract and set(getattr(self.env,'report_keys',{}))==contract[self.kind]:
@@ -314,7 +364,10 @@ class Workflow:
                 hint+=" Chuyển ngay sang enter_answers khi đủ dữ liệu. Cần ít nhất hai lượt để lưu và đọc lại."
             hint+=" Tìm vị trí Trang sau, Thu nhỏ theo ảnh hiện tại. Thu nhỏ vừa đủ thấy trang, chụp, rồi lần lượt sang trang và chụp. Có thể gộp nhiều cặp bấm và view."
         if index<4 and self.kind=="vacation":
-            hint+=" Nếu bảng cho phép sửa trực tiếp, mã trạng thái CĐ chờ duyệt. Quy chế là liên kết chữ xanh sau nhãn, hãy xác nhận vị trí từ ảnh mới nhất. Mở chi tiết qua mã NP bên trái hàng, đối chiếu trước khi chọn trạng thái. Dùng ctrl+1 quay lại tab chính nếu vừa mở tab mới."
+            if getattr(self.d.desk,'policy_view',None):
+                hint+=" Quy chế PDF đã có sẵn ở ảnh đầu, KHÔNG mở lại tab PDF. Lọc theo tên phòng nếu có ô Lọc, rồi mở ngay từng đơn chờ của phòng. Cuộn XUỐNG dùng số dương (vd. scroll 700,450,8)."
+            else:
+                hint+=" Nếu bảng cho phép sửa trực tiếp, mã trạng thái CĐ chờ duyệt. Quy chế là liên kết chữ xanh sau nhãn, hãy xác nhận vị trí từ ảnh mới nhất. Mở chi tiết qua mã NP bên trái hàng, đối chiếu trước khi chọn trạng thái. Dùng ctrl+1 quay lại tab chính nếu vừa mở tab mới."
         if index<4 and self.kind=="credit":
             hint+=" Bấm đúng đường dẫn PDF (phần gạch chân). Nếu có nút Chờ duyệt công nợ ở góc trên phải, bấm nó để lọc, không dùng bảng Đã giao."
         if self.kind in ("profiles","supplier"):

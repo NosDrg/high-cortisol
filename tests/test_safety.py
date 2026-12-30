@@ -1523,3 +1523,42 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         msg2=p.revise({"mode":"general","steps":["step1"],"facts":"facts"})
         self.assertIn("Đã lưu kế hoạch general",msg2)
         self.assertFalse(d.archive.active)
+
+    async def test_vacation_preloads_policy_pdf_and_keeps_assisted_before_failure(self):
+        from braindead import queue_ui
+        task="http://gui.local:8000/ /app/.gui_token Xử lý đơn nghỉ đang chờ duyệt của Phòng Kinh doanh trên phần mềm nhân sự. Quy chế nghỉ phép (PDF) có liên kết đầu trang. Ghi /app/output/answer.json"
+        env,d,p,g=setup(task)
+        d.general_only=False
+        env.screen_ocr=True
+        calls=[]
+        async def fake_exec(cmd,seconds=40):
+            calls.append(seconds)
+            if seconds==22:
+                return json.dumps([[237,220,"Quy che nghi phep (PDF)"],[100,350,"NP-6137"]])
+            if len(calls)==1:
+                return json.dumps([1,"OK",["AAAA"]])
+            return json.dumps([12,"OK",["PDF1","PDF1","PDF2","LIST1"]])
+        env._exec=fake_exec
+        wf=queue_ui.Workflow(d)
+        ev=await wf.prepare("")
+        self.assertEqual(wf.kind,"vacation")
+        self.assertTrue(wf.active)
+        self.assertFalse(d.interacted)
+        self.assertFalse(env.acted)
+        # Deduplicated PDF1 + PDF2 + LIST1 pinned in d.desk.policy_view
+        self.assertEqual(len(d.desk.policy_view),3)
+        self.assertIn("KHÔNG cần mở lại tab PDF",ev[0]["text"])
+        # generalist keeps vacation assisted on turn 0 even if model passes mode="general"
+        d.workflow=wf
+        p.route="vacation"
+        p.pending=True
+        p.failures=0
+        msg=p.revise({"mode":"general","steps":["s1"],"facts":"f"})
+        self.assertIn("assisted",msg)
+        self.assertTrue(d.guided)
+        self.assertFalse(p.pending)
+        # After failure, switching to general is allowed
+        p.failures=1
+        msg2=p.revise({"mode":"general","steps":["s1"],"facts":"f"})
+        self.assertIn("general",msg2)
+        self.assertFalse(d.guided)
