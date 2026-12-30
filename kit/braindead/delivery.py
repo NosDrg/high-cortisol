@@ -706,6 +706,8 @@ try:
     in_file = same_name or (in_files[0] if len(in_files) == 1 else None)
     check_sheets = bool(in_file and (same_name is not None or preserve_sheets))
     out_order, out_data = _read_xlsx(out_p)
+    # Hash canonical workbook content (sheets + cells), ignoring openpyxl ZIP timestamps/metadata.
+    h = hashlib.sha256(json.dumps([out_order, out_data], ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:16]
     dropped = []
     altered = []
     err_tokens = ("#REF!", "#DIV/0!", "#VALUE!", "#NAME?", "#N/A", "#NUM!")

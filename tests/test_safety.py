@@ -1654,3 +1654,27 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         txt1=req1["messages"][1]["content"][-1]["text"]
         self.assertIn("DN-6278.amount",txt1)
         self.assertNotIn("5090000",txt1)
+
+    def test_excel_guard_hashes_workbook_content_not_zip_timestamps(self):
+        import io, contextlib, tempfile, time, openpyxl
+        from pathlib import Path
+        from braindead import delivery
+        with tempfile.TemporaryDirectory() as td:
+            in_dir=Path(td)/"files"; out_dir=Path(td)/"out"
+            in_dir.mkdir(); out_dir.mkdir()
+            wb1=openpyxl.Workbook(); ws1=wb1.active; ws1.title="KQ"; ws1.append(["A",100])
+            p1=out_dir/"a.xlsx"; wb1.save(p1)
+            time.sleep(1.1)
+            wb2=openpyxl.Workbook(); ws2=wb2.active; ws2.title="KQ"; ws2.append(["A",100])
+            p2=out_dir/"b.xlsx"; wb2.save(p2)
+            wb3=openpyxl.Workbook(); ws3=wb3.active; ws3.title="KQ"; ws3.append(["A",101])
+            p3=out_dir/"c.xlsx"; wb3.save(p3)
+            guard_src=delivery._EXCEL_GUARD.replace('Path("/app/files")',f'Path({str(in_dir)!r})')
+            def run_g(p):
+                buf=io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    exec(compile(guard_src,"excel_guard","exec"),{"out_path":str(p),"preserve_sheets":False,"check_numeric":False})
+                return json.loads(buf.getvalue())["hash"]
+            h1,h2,h3=run_g(p1),run_g(p2),run_g(p3)
+            self.assertEqual(h1,h2)
+            self.assertNotEqual(h1,h3)
