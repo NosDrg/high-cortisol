@@ -144,7 +144,7 @@ _ADVICE={
  'supplier':'Mở thư yêu cầu, tài liệu quy chế, và các báo giá trong từng thư. Đối chiếu số lượng từng kho, phí, hiệu lực, ngày giao và dấu. Trở lại hộp thư, cuộn xuống form. Chỉ trả lời thư yêu cầu đúng một lần. Điền bằng Tab. Ghi đúng 3 dòng có dấu theo đề.',
  'profiles':'Xem Yêu cầu hỗ trợ và MST, nhớ mã KH. Trong hộp thư chỉ mở bản mới nhất từng KH. Bấm liên kết ảnh để xem dấu, MST, địa chỉ. Phân biệt MST và mã KH. Chỉ đóng yêu cầu đúng, trả lời một lần từng thư trong phạm vi. Form có 4 ô Đến, Tiêu đề, Mã thư trả lời, Nội dung rồi nút Gửi. Dùng Tab.',
  'credit':'Xem quy chế bán chịu và lọc bằng nút Chờ duyệt công nợ. Mở từng đơn và khách hàng, lấy hạn mức, hóa đơn, thu, xét thứ tự, chỉ xử lý đơn chờ. Đọc lại quyết định sau xác nhận.',
- 'vacation':'Quy chế PDF đã đọc sẵn ở ảnh đầu nếu có, KHÔNG mở lại tab PDF. Cuộn XUỐNG dùng số DƯƠNG (vd. ["scroll",700,450,8]), cuộn LÊN mới dùng số âm. Nếu bảng có ô Lọc thì lọc ngay theo tên phòng ban. Mở chi tiết từng mã đúng phòng đang chờ, đối chiếu hồ sơ, quỹ phép, ngày lễ, giấy tờ. Khi từ chối trên trang chi tiết, gộp nhập Mã lý do và bấm Không duyệt trong cùng 1 work_queue. Để về danh sách, bấm liên kết Danh sách / Nghỉ phép / Đơn nghỉ phép ở đầu trang (KHÔNG dùng alt+Left sau khi bấm Lưu vì trình duyệt có thể hiện lại biểu mẫu cũ, và không bấm ctrl+1 khi đang ở tab 1). Khi đã thấy "Đã lưu" hoặc "Không có thay đổi nào để lưu", không bấm Lưu lại mà về danh sách kiểm tra trạng thái thật. Bước chỉ đọc/mở đơn/mở dropdown/về danh sách thì viết note ngắn gọn chỉ nêu thao tác xem (không ghi từ duyệt/từ chối/lưu ở bước chỉ đọc). Sau khi lưu xong đơn cuối, mở lại bảng danh sách để thấy trạng thái sau lưu của tất cả đơn trước khi gọi write_json. Đừng thay đổi ngoài phòng.',
+ 'vacation':'Quy chế PDF đã đọc đầy đủ ở ảnh đầu nếu có, ĐANG Ở TAB 1 — KHÔNG mở lại tab PDF và không bấm thanh tab. Cuộn XUỐNG dùng số DƯƠNG (vd. ["scroll",700,450,8]), cuộn LÊN mới dùng số âm. Nếu bảng có ô Lọc thì lọc ngay theo tên phòng ban. Gộp mở chi tiết + cuộn xuống trong CÙNG 1 work_queue (vd. [[x,y],["view"],["scroll",700,450,8],["view"]]) để xem đủ hồ sơ, quỹ phép, giấy tờ và nút trong 1 lượt. Với dropdown <select> trạng thái (TT), ưu tiên phím mũi tên sau khi bấm ô (vd. ["key","Down"] cho DD, ["key","Down",2] cho TC, ["key","Enter"]) thay vì đoán tọa độ mục thả xuống. Khi từ chối trên trang chi tiết, gộp nhập Mã lý do và bấm Không duyệt trong cùng 1 work_queue. Khi về danh sách sau lưu, bấm liên kết Danh sách / Nghỉ phép / Đơn nghỉ phép ở đầu trang và gộp luôn thao tác lọc lại phòng ban trong CÙNG 1 work_queue (KHÔNG dùng alt+Left sau khi bấm Lưu). Khi đã thấy "Đã lưu" hoặc "Không có thay đổi nào để lưu", không bấm Lưu lại mà về danh sách kiểm tra trạng thái thật. Bước chỉ đọc/mở đơn/về danh sách thì viết note ngắn gọn chỉ nêu thao tác xem. Sau khi lưu xong đơn cuối, mở lại bảng danh sách đã lọc để thấy trạng thái sau lưu của tất cả đơn trước khi gọi write_json. Đừng thay đổi ngoài phòng.',
  'cash':'Dựa trên vị trí từng dòng và cột ngày của bảng đang hiển thị. Chỉ xem các dòng có ngày trong tuần yêu cầu. Gộp bấm từng dòng và ["view"] để đọc chứng từ. Xử lý theo đúng thứ tự, số dư và ưu tiên lý do. Với từ chối, chọn lý do đúng trong danh sách rồi bấm từ chối, kiểm tra sau từng quyết định. Ghi tổng thực tế.',
  'viewer':'Đọc từng trang tăng dần, cuộn hoặc thu nhỏ nếu cần. Đọc nhãn và thứ tự ô bên dưới. Dùng enter_answers khi đủ dữ liệu, kiểm tra lại các giá trị đã nhập trên ảnh rồi bấm Lưu đáp án bằng work_queue trước khi kết thúc.'
 }
@@ -281,7 +281,7 @@ class Workflow:
                         pdf_pt=[bx,by];break
                 except (ValueError,TypeError):pass
             if not pdf_pt:return None
-            res=await self.execute([pdf_pt,['wait'],['wait'],['view'],['click',950,400],['scroll',700,400,4],['view'],['key','End'],['view'],['wait'],['key','ctrl+1'],['wait'],['view']])
+            res=await self.execute([pdf_pt,['wait'],['wait'],['view'],['click',700,400],['scroll',700,400,8],['view'],['scroll',700,400,8],['view'],['key','End'],['view'],['wait'],['key','ctrl+1'],['wait'],['view']])
             if not isinstance(res,list):return None
             pics=[m for m in res if isinstance(m,dict) and m.get('type')=='image_url']
             if len(pics)<2:return None
@@ -300,8 +300,8 @@ class Workflow:
             if self.d.proof:
                 self.d.proof.submitted=False
                 self.d.proof.after=None
-            return [label('Quy chế nghỉ phép (đã đọc sẵn từ liên kết PDF, KHÔNG cần mở lại tab PDF):'),*pdf_pics,
-                    label('Danh sách đơn nghỉ phép hiện tại (tab 1):'),list_pic]
+            return [label('Quy chế nghỉ phép (đã đọc ĐẦY ĐỦ từ đầu đến cuối liên kết PDF, KHÔNG cần mở lại tab PDF hay chuyển tab 2):'),*pdf_pics,
+                    label('Danh sách đơn nghỉ phép hiện tại (ĐANG Ở TAB 1 — không bấm thanh tab trình duyệt):'),list_pic]
         except (ValueError,TypeError,RuntimeError,OSError,TimeoutError):
             return None
 
@@ -369,7 +369,7 @@ class Workflow:
             hint+=" Tìm vị trí Trang sau, Thu nhỏ theo ảnh hiện tại. Thu nhỏ vừa đủ thấy trang, chụp, rồi lần lượt sang trang và chụp. Có thể gộp nhiều cặp bấm và view."
         if index<4 and self.kind=="vacation":
             if getattr(self.d.desk,'policy_view',None):
-                hint+=" Quy chế PDF đã có sẵn ở ảnh đầu, KHÔNG mở lại tab PDF. Lọc theo tên phòng nếu có ô Lọc, rồi mở ngay từng đơn chờ của phòng. Cuộn XUỐNG dùng số dương (vd. scroll 700,450,8)."
+                hint+=" Quy chế PDF đã có ĐẦY ĐỦ ở ảnh đầu và ĐANG Ở TAB 1 — KHÔNG chuyển sang tab 2 hay mở lại PDF. Lọc ngay theo tên phòng nếu có ô Lọc; khi mở chi tiết mỗi đơn hãy gộp click mở + view + scroll(700,450,8) + view trong cùng 1 work_queue."
             else:
                 hint+=" Nếu bảng cho phép sửa trực tiếp, mã trạng thái CĐ chờ duyệt. Quy chế là liên kết chữ xanh sau nhãn, hãy xác nhận vị trí từ ảnh mới nhất. Mở chi tiết qua mã NP bên trái hàng, đối chiếu trước khi chọn trạng thái. Dùng ctrl+1 quay lại tab chính nếu vừa mở tab mới."
         if index<4 and self.kind=="credit":

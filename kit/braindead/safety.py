@@ -89,7 +89,13 @@ def risk(fn,args,delivery):
                 from .queue_ui import row_read
                 if row_read(steps,getattr(delivery.workflow,'remote',True)):return False
                 if isinstance(steps,list) and any(x not in (['view'],['wait']) for x in steps):return True
-            return bool(isinstance(note,str) and re.search(r"(?i)(?:bấm|nhấn|xác nhận|chọn|click|chuẩn bị|sẽ).{0,30}(?:lưu|duyệt|từ chối|gửi)",note)
+            if isinstance(note,str):
+                clean_note=re.sub(r"(?i)(?:menu|liên kết|link|tab|mục|breadcrumb|bộ lọc|nút lọc)\s+['\"“‘][^'\"”’\n]{1,40}['\"”’]","menu",note)
+                clean_note=re.sub(r"(?i)\b(?:trang|màn hình|menu|liên kết|link|danh sách|đơn)\s+(?:xét duyệt|chờ duyệt|duyệt công nợ|duyệt nghỉ phép)\b","trang",clean_note)
+                clean_note=re.sub(r"(?i)\b(?:danh sách|bảng|ảnh|màn hình|trang|trạng thái)\s+xác nhận\b[^.\n]{0,55}","danh sách",clean_note)
+            else:
+                clean_note=""
+            return bool(isinstance(note,str) and re.search(r"(?i)(?:bấm|nhấn|xác nhận|chọn|click|chuẩn bị|sẽ).{0,30}(?:lưu|duyệt|từ chối|gửi)",clean_note)
                         and any(isinstance(x,list) and x and (x[0]=="click" or type(x[0])==int or x==["key","ctrl+s"]) for x in steps))
         except (TypeError,ValueError):return False
     if fn in ("shell","python") and delivery.env.web_helper:
@@ -697,7 +703,15 @@ class Gate:
             scope=sorted(book.scope) if book else []
             support=[]
             if book and book.protected and not (self.mail_kind or book.scope or book.cash):
-                cash='Bắt buộc dựng lại toàn bộ decision_json đúng mẫu báo cáo từ trạng thái sau lưu. So từng mã, không đoán. '
+                cash='Bắt buộc dựng lại toàn bộ decision_json đúng mẫu báo cáo từ trạng thái sau lưu. So từng mã, không đoán. Lưu ý: màn hình sau khi duyệt đã tự trừ quỹ phép/hạn mức vừa duyệt, không coi số dư sau trừ là thiếu điều kiện trước duyệt. '
+                seen_imgs=[*original,proof.after,pics[-1]]
+                for im in getattr(self.d.desk,'policy_view',[])[-2:]:
+                    if isinstance(im,dict) and im.get('type')=='image_url' and im not in seen_imgs and im not in support:
+                        support.append(im)
+                for im in reversed(list(self.photos)[-6:]):
+                    if isinstance(im,dict) and im.get('type')=='image_url' and im not in seen_imgs and im not in support:
+                        support.append(im)
+                    if len(support)>=5:break
             if self.mail_kind:
                 from .queue_ui import mail_review
                 cash=mail_review(self.mail_kind)+' Thiếu trạng thái hoặc ảnh thì trả unknown. '

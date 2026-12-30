@@ -1562,3 +1562,20 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         msg2=p.revise({"mode":"general","steps":["s1"],"facts":"f"})
         self.assertIn("general",msg2)
         self.assertFalse(d.guided)
+
+    def test_work_queue_risk_avoids_nav_false_positives_and_keeps_real_writes(self):
+        from braindead import safety
+        env,d,p,g=setup("http://gui.local:8000/ /app/.gui_token Xử lý đơn nghỉ chờ duyệt")
+        d.gui=True
+        click_steps='[["click",274,330],["view"]]'
+        # Read-only navigation and status observation notes must not trigger risky audit
+        self.assertFalse(safety.risk("work_queue",{"steps_json":click_steps,"note":"Danh sách xác nhận NP-6102 = 'Từ chối'. Mở chi tiết NP-6145."},d))
+        self.assertFalse(safety.risk("work_queue",{"steps_json":click_steps,"note":"Bấm menu 'Duyệt công nợ' bên trái để về trang xét duyệt."},d))
+        self.assertFalse(safety.risk("work_queue",{"steps_json":click_steps,"note":"Bấm link 'Đơn chờ duyệt công nợ' để lọc đúng các đơn chờ."},d))
+        # Real approval, rejection, confirmation, and save actions must ALWAYS trigger risky audit
+        self.assertTrue(safety.risk("work_queue",{"steps_json":click_steps,"note":"Bấm Duyệt (274,506)."},d))
+        self.assertTrue(safety.risk("work_queue",{"steps_json":click_steps,"note":"Nhập Mã lý do HET_PHEP rồi bấm Không duyệt."},d))
+        self.assertTrue(safety.risk("work_queue",{"steps_json":click_steps,"note":"Trang xác nhận: NP-6102. Bấm Xác nhận để hoàn tất từ chối."},d))
+        self.assertTrue(safety.risk("work_queue",{"steps_json":click_steps,"note":"Chọn TT=DD rồi Lưu."},d))
+        self.assertTrue(safety.risk("work_queue",{"steps_json":click_steps,"note":"Bấm link 'Đơn chờ duyệt công nợ' rồi mở DH-1 bấm Duyệt."},d))
+        self.assertTrue(safety.risk("work_queue",{"steps_json":'[["key","ctrl+s"],["view"]]',"note":"Lưu."},d))
