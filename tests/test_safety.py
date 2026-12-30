@@ -1593,3 +1593,46 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ns["verify_saved"](edit,{},None,lambda wh,k:(279,"KK-0003 KHO-HK BBKK-2611-HK DA-AD50")),"DA-AD50")
         self.assertIsNone(ns["verify_saved"](edit,{},None,lambda wh,k:(279,"KHO-HK DA-AD50 279")))
         self.assertIsNone(ns["verify_saved"](edit,{},None,lambda wh,k:(282,"KK-0003 KHO-HK BBKK-2611-HK DA-AD50")))
+
+    def test_warranty_tiling_batch_limit_and_midbatch_plan_suppression(self):
+        import io, contextlib, tempfile
+        from pathlib import Path
+        from PIL import Image
+        from braindead import mailroom
+        # 1. _WARRANTY_TILES compiles and tiles a 4-page claim attachment into 1 sheet while preserving policy & 1-page claims
+        compile(mailroom._WARRANTY_TILES,"warranty_tiles","exec")
+        with tempfile.TemporaryDirectory(prefix="mail-evidence-") as td:
+            td_p=Path(td)
+            p_pol=td_p/"pol.png"; Image.new("RGB",(400,300),"white").save(p_pol)
+            p_one=td_p/"one.png"; Image.new("RGB",(400,300),"white").save(p_one)
+            multi=[]
+            for i in range(4):
+                pi=td_p/f"m_{i}.png"
+                Image.new("RGB",(500,600),(240-i*10,240,240)).save(pi)
+                multi.append(["M-701","M-701 IMG_0001.pdf",str(pi)])
+            rows=[["","policy.pdf",str(p_pol)],*multi,["M-702","M-702 IMG_0002.pdf",str(p_one)]]
+            # Run script with relaxed path regex for Windows temp path
+            src=mailroom._WARRANTY_TILES.replace(r"assert re.fullmatch(r'/(?:tmp/mail-evidence-[\w-]+|app/(?:files|ho_so))/[\w. -]+\.(?:png|jpeg|jpg)',path,re.I)","assert p.suffix=='.png'")
+            buf=io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                exec(compile(src,"warranty_tiles","exec"),{"rows":rows})
+            out=json.loads(buf.getvalue())
+            self.assertEqual(len(out),3)
+            self.assertEqual(out[0][0],"")
+            self.assertEqual(out[1][0],"M-701")
+            self.assertEqual(out[2][0],"M-702")
+            self.assertTrue(Path(out[1][2]).is_file())
+            Path(out[1][2]).unlink(missing_ok=True)
+        # 2. _batch_limit scales to 13 for large (>12) single-image warranty sets, stays 8 for <=12 or multi-image
+        env,d,p,g=setup("Bảo hành /app/.session")
+        wf=mailroom.Workflow(d)
+        wf.kind="warranty"; wf.active=True
+        wf.data={"requests":{f"YC-{i}":(f"M-{i}","DG","2026-01-01","TB-1") for i in range(15)}}
+        wf.images=[["M-0","lbl","/tmp/mail-evidence-x/a.png"],["M-1","lbl","/tmp/mail-evidence-x/b.png"]]
+        self.assertEqual(wf._batch_limit(),13)
+        wf.images.append(["M-0","lbl","/tmp/mail-evidence-x/a2.png"])
+        self.assertEqual(wf._batch_limit(),8)
+        # 3. generalist.offer suppresses work_plan mid-batch once verified & batch remaining
+        d.workflow=wf; wf.batch=[["YC-709","M-709","body",True]]; wf.verified={"YC-701"}
+        offered,_=p.offer([wf.tool],"hint",5,200)
+        self.assertEqual([t["function"]["name"] for t in offered],["review_mail"])

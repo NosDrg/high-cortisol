@@ -815,20 +815,21 @@ class Gate:
                          " Tự tính các mốc thời gian, nêu số ngày và số tiền từng dòng. Tóm tắt evidence ngắn gọn.")
                 return self.enqueue("recompute",fn,args,context)
             wf=self.d.workflow
+            limit=wf._batch_limit() if hasattr(wf,'_batch_limit') else 8
             if fn=="review_mail" and hasattr(wf,"review_sources"):
                 try:
                     proof=await wf.review_sources()
                 except (KeyError,TypeError,ValueError,TimeoutError,OSError,RuntimeError):
                     return "Chưa thể đọc đủ chứng từ của nhóm này, không gửi. Đối chiếu lại dữ liệu nguồn."
                 if proof is not None:
-                    value=json.dumps(wf.batch[:8],ensure_ascii=False)
+                    value=json.dumps(wf.batch[:limit],ensure_ascii=False)
                     if not proof or len(value)>6500:return "Chưa đủ căn cứ để kiểm tra toàn bộ nhóm."
                     return self.enqueue("batch",fn,args,
                         "Chỉ đối chiếu nhóm sắp xử lý. Kiểm serial ghi trực tiếp trong thư hoặc ảnh tem đúng mã, quy định, ngày hiệu lực, "
                         "mã thư, trạng thái và hành động dự kiến. Không bỏ qua bất kỳ dòng nào. Dữ liệu đề xuất\n"+
                         self.clean(value),self.clean(proof))
             value=(getattr(wf,'sales',None) if fn=='review_mail' and getattr(wf,'sales',None)
-                   else getattr(wf,"batch",None)[:8] if fn=='review_mail' and getattr(wf,"batch",None) else getattr(wf,"plan",None) if fn=='confirm_stock'
+                   else getattr(wf,"batch",None)[:limit] if fn=='review_mail' and getattr(wf,"batch",None) else getattr(wf,"plan",None) if fn=='confirm_stock'
                    else self.d.price.proposed if fn=='apply_notice' else args)
             data=excerpt(json.dumps(value,ensure_ascii=False,default=str),6500)
             if fn=='review_mail' and getattr(wf,'sales',None):

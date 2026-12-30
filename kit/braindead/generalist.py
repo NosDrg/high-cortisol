@@ -271,6 +271,8 @@ class Planner:
             hint+=" Công cụ gặp lỗi lặp lại. Sau khi kiểm tra trạng thái, dùng work_plan mode general để thay đổi cách làm. Không gửi trùng."
         elif self.last_error:
             hint+=" Kiểm tra giả định vừa sai, đổi kế hoạch nếu cần."
+        if self.d.guided and getattr(self.d.workflow,'batch',None) and getattr(self.d.workflow,'verified',None):
+            return tools,hint
         if self.d.guided or self.d.specialized or self.d.archive.active or self.d.price.enabled:
             tools=[*tools,PLAN]
             if self.env.acted or self.calculation or self.d.checked:

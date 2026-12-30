@@ -605,6 +605,85 @@ async def order_images(env,rows):
         pass
     return rows
 
+
+_WARRANTY_TILES=r'''
+import json,re,tempfile
+from pathlib import Path
+from PIL import Image,ImageChops,ImageDraw,ImageFont
+from collections import OrderedDict
+root=Path(tempfile.mkdtemp(prefix='mail-evidence-'))
+groups=OrderedDict()
+order=[]
+for owner,label,path in rows:
+    if not owner:
+        order.append(('raw',(owner,label,path)))
+        continue
+    key=(owner,label)
+    if key not in groups:
+        groups[key]=[]
+        order.append(('grp',key))
+    groups[key].append(path)
+out=[]
+idx=0
+for kind,val in order:
+    if kind=='raw':
+        out.append(list(val))
+        continue
+    owner,label=val
+    paths=groups[val]
+    if len(paths)<=1:
+        out.append([owner,label,paths[0]])
+        continue
+    panels=[]
+    for number,path in enumerate(paths,1):
+        p=Path(path)
+        assert p.resolve()==p and p.is_file()
+        assert re.fullmatch(r'/(?:tmp/mail-evidence-[\w-]+|app/(?:files|ho_so))/[\w. -]+\.(?:png|jpeg|jpg)',path,re.I)
+        with Image.open(p) as im:
+            assert im.width*im.height<=18000000
+            page=im.convert('RGB')
+        bounds=ImageChops.difference(page,Image.new('RGB',page.size,'white')).convert('L').point(lambda v:255 if v>26 else 0).getbbox()
+        if bounds:
+            a,b,c,d=bounds
+            page=page.crop((max(0,a-10),max(0,b-10),min(c+10,page.width),min(d+10,page.height)))
+        page.thumbnail((780,980),Image.Resampling.LANCZOS)
+        part=Image.new('RGB',(max(460,page.width),page.height+28),'white')
+        title=f'{label} [{number}/{len(paths)}]'
+        ImageDraw.Draw(part).text((5,5),title[:76],font=ImageFont.load_default(size=15),fill='#113877')
+        part.paste(page,(0,27))
+        panels.append(part)
+    rows_grid=[panels[k:k+2] for k in range(0,len(panels),2)]
+    col_w=max(p.width for p in panels)
+    grid_w=col_w*min(2,len(panels))+10
+    grid_h=sum(max(p.height for p in r)+8 for r in rows_grid)
+    sheet=Image.new('RGB',(grid_w,grid_h),(255,255,255))
+    y=0
+    for r in rows_grid:
+        x=0
+        for p in r:
+            sheet.paste(p,(x,y))
+            x+=col_w+10
+        y+=max(p.height for p in r)+8
+    dst=root/f'tile{idx}.png'
+    idx+=1
+    sheet.save(dst)
+    out.append([owner,label,str(dst)])
+print(json.dumps(out))
+'''
+
+
+async def warranty_images(env,rows):
+    from collections import Counter
+    counts=Counter((owner,label) for owner,label,_ in rows if owner)
+    if not any(n>=2 for n in counts.values()):return rows
+    try:
+        raw=await env._exec(actions.program('rows='+repr(rows)+'\n'+_WARRANTY_TILES,isolated=True,site_packages=True),seconds=35)
+        tiled=json.loads(raw)
+        if isinstance(tiled,list) and tiled and len(tiled)<len(rows):return tiled
+    except (KeyError,ValueError,TypeError,RuntimeError,OSError,TimeoutError):
+        pass
+    return rows
+
 def bind_order(message,mail,notes,item,today):
     """Use only an unambiguous appendix belonging to this message and order."""
     text=str(mail)
@@ -692,6 +771,7 @@ class Workflow:
                 if not data['requests'] or not data.get('ChinhSach') or 'LichSuSua' not in data:return []
                 if not all(re.fullmatch(re.escape(self.contract.prefix)+r'\d+',k) for k in data['requests']):return []
                 if len({r[0] for r in data['ChinhSach']})!=len(data['ChinhSach']):return []
+                self.images=await warranty_images(self.env,self.images)
                 self.todo=list(data['requests'])
                 self.months={r[0]:int(r[2]) for r in data['ChinhSach']}
                 if not all(rec[3] in self.months for rec in data['requests'].values() if rec[1] in ('Đã giao','DG') and rec[2]):return []
@@ -736,10 +816,19 @@ class Workflow:
             result.extend([text(label),*image])
         return result
 
+    def _single_scan_per_claim(self):
+        from collections import Counter
+        counts=Counter(v[0] for v in getattr(self,'images',[]) if v and v[0])
+        return not counts or max(counts.values())<=1
+
+    def _batch_limit(self):
+        total=len((getattr(self,'data',None) or {}).get('requests',{}))
+        return 13 if self.kind=='warranty' and total>12 and self._single_scan_per_claim() else 8
+
     async def review_sources(self):
         """Reload only the evidence corresponding to the imminent write."""
         if self.kind!="warranty":return None
-        current=self.batch[:8]
+        current=self.batch[:self._batch_limit()]
         if not current:raise ValueError("Thiếu nhóm chờ")
         images=[v for v in self.images if not v[0]]
         out=[text("Tài liệu bổ sung "+json.dumps(self.data.get('notes',[]),ensure_ascii=False)[:5200]),
@@ -762,7 +851,8 @@ class Workflow:
         return out
 
     async def warranty_group(self):
-        self.current=self.todo[:4]
+        step=8 if self._single_scan_per_claim() else 4
+        self.current=self.todo[:step]
         out=[]
         for key in self.current:
             mail,status,day,sku=self.data['requests'][key]
@@ -917,7 +1007,8 @@ class Workflow:
         self.copies={}
         if self.kind=='warranty':
             self.todo=list(self.data['requests'])
-            self.current=self.todo[:4]
+            step=8 if self._single_scan_per_claim() else 4
+            self.current=self.todo[:step]
             self.serials={}
         if book:book.plan({})
         return True
@@ -929,7 +1020,7 @@ class Workflow:
         return {'phieu_chi':ordered,'hoa_don_lech':[self.bills[k] for k,v in ordered.items() if v['reason_code']]}
 
     async def apply(self):
-        current=self.batch[:8]
+        current=self.batch[:self._batch_limit()]
         book=getattr(self.d,'ledger',None)
         if self.blocked or self.done or not current:return 'Không gửi lại thao tác.'
         if book:
