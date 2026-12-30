@@ -22,7 +22,7 @@ def desktop_task(text):
 def row_targets(rows,department):
     found={}
     for x,y,label in rows:
-        if not re.fullmatch(r"PC-\d+",label) or y<110 or x<20:continue
+        if not re.fullmatch(r"PC-\d+",label) or y<95 or x<20:continue
         cells=[plain(s) for a,b,s in rows if abs(b-y)<12]
         if plain(department) in cells and ("cho duyet" in cells or "cd" in cells):
             found[label]=(x,y)
@@ -55,6 +55,13 @@ class Desk:
         self.instructions=[]
         self.report=None
         self.list_amounts={}
+        self.list_scanned=False
+
+    def _record_amounts(self,rows,targets):
+        for k,(kx,ky) in targets.items():
+            line=" ".join(s for _,b,s in rows if abs(b-ky)<12)
+            m=re.search(r"(?<!\d)(\d{1,3}(?:[.,]\d{3})+)(?!\d)",line)
+            if m:self.list_amounts[k]=int(re.sub(r"[.,]","",m[1]))
 
     async def action(self,op,**args):
         obs=await self.env.call('gui',dict(operation=op,**args))
@@ -125,10 +132,8 @@ if lines:
         self.dept=dept[1]
         self.pending=row_targets(self.env.screen_rows,self.dept)
         self.list_amounts={}
-        for k,(kx,ky) in self.pending.items():
-            line=" ".join(s for _,b,s in self.env.screen_rows if abs(b-ky)<12)
-            m=re.search(r"(?<!\d)(\d{1,3}(?:[.,]\d{3})+)(?!\d)",line)
-            if m:self.list_amounts[k]=int(re.sub(r"[.,]","",m[1]))
+        self.list_scanned=False
+        self._record_amounts(self.env.screen_rows,self.pending)
         # Keep the original scope even when the detail requires common tools.
         self.delivery.ledger.screen(self.env.screen_rows)
         self.initial=tool_image(listing)
@@ -157,19 +162,63 @@ if lines:
         self.ready=True
         return [text("Quy chế mở bằng liên kết trên giao diện. Đọc hạn mức, chữ ký, con dấu và thứ tự ưu tiên."),*policy,*current]
 
+    async def _goto_list(self):
+        await self.action('key',key='Home')
+        target=self.sidebar or getattr(self,'list_control',None)
+        if target:
+            await self.click(target)
+        offered=row_targets(self.env.screen_rows,self.dept)
+        if not offered and not any(re.fullmatch(r"PC-\d+",t) and y>=95 for _,y,t in self.env.screen_rows):
+            await self.action("wait")
+            offered=row_targets(self.env.screen_rows,self.dept)
+        return offered
+
     async def next_document(self):
         offered=row_targets(self.env.screen_rows,self.dept)
-        remaining=set(self.pending)-self.attempted
-        if remaining and not remaining.intersection(offered) and self.attempted:
+        self._record_amounts(self.env.screen_rows,offered)
+        self.pending.update(offered)
+        remaining=(set(self.pending)|set(self.delivery.ledger.scope))-self.attempted
+        on_list=bool(offered) or any(re.fullmatch(r"PC-\d+",t) and y>=200 for _,y,t in self.env.screen_rows)
+        if (remaining and not remaining.intersection(offered) and self.attempted) or (not remaining and not self.list_scanned and self.attempted):
             # Re-open the visible voucher list after a decision, then locate each
-            # still-pending row afresh. Never reuse the old row coordinates.
-            await self.action('key',key='Home')
-            if self.sidebar:
-                await self.click(self.sidebar)
-            offered=row_targets(self.env.screen_rows,self.dept)
-            if not remaining.intersection(offered):
-                await self.action("wait")
-                offered=row_targets(self.env.screen_rows,self.dept)
+            # still-pending row afresh. Never reuse old row coordinates.
+            offered=await self._goto_list()
+            self._record_amounts(self.env.screen_rows,offered)
+            self.pending.update(offered)
+            on_list=True
+        remaining=(set(self.pending)|set(self.delivery.ledger.scope))-self.attempted
+        if on_list and ((remaining and not remaining.intersection(offered)) or not self.list_scanned):
+            # Scroll down through the table to discover pending rows below the fold
+            # or locate a scoped voucher that is off-screen.
+            prev_img=getattr(self,'last_view',None)
+            for _ in range(5):
+                if (set(self.pending)|set(self.delivery.ledger.scope))-self.attempted and offered and any(k not in self.attempted for k in offered):
+                    break
+                res=await self.action("scroll",x=700,y=480,amount=6)
+                cur_img=tool_image(res)
+                scrolled=row_targets(self.env.screen_rows,self.dept)
+                self._record_amounts(self.env.screen_rows,scrolled)
+                self.pending.update(scrolled)
+                if any(k not in self.attempted for k in scrolled):
+                    offered=scrolled
+                    break
+                if cur_img and cur_img==prev_img:
+                    self.list_scanned=True
+                    break
+                prev_img=cur_img
+            else:
+                self.list_scanned=True
+            if not any(k not in self.attempted for k in offered):
+                from .voucher_rules import page_links
+                pages=page_links(self.env.screen_rows)
+                for pnum in sorted(k for k in pages if k>1):
+                    await self.click(pages[pnum])
+                    p_offered=row_targets(self.env.screen_rows,self.dept)
+                    self._record_amounts(self.env.screen_rows,p_offered)
+                    self.pending.update(p_offered)
+                    if any(k not in self.attempted for k in p_offered):
+                        offered=p_offered
+                        break
         self.pending.update(offered)
         self.current=None
         for key,pt in offered.items():
@@ -234,7 +283,8 @@ if lines:
             self.amount=values[0]
             return [text(f"Phiếu đang chờ {key}, đúng {self.dept}, số tiền {self.amount} đồng. Xem ảnh chi tiết và ảnh chứng từ dưới cùng. Đối chiếu chữ ký ở đúng cột, xét theo thứ tự quy chế."),
                     *tool_image(header),*tool_image(doc)]
-        if set(self.pending)==set(self.accepted)|set(self.rejected):
+        expected_scope=set(self.pending)|set(self.delivery.ledger.scope)
+        if expected_scope and expected_scope==set(self.accepted)|set(self.rejected):
             self.complete=True
         return [text("Đã đối chiếu hết các dòng đang chờ của phòng trên danh sách đã quan sát." if self.complete else "Còn phiếu chưa xác minh. Không tự gửi lại.")]
 

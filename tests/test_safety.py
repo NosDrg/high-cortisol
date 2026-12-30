@@ -1890,3 +1890,78 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(plan["DH-4"]["reason"])       # prepaid exempt despite overdue & limit
         # Ensure _SPLIT_OCR compiles cleanly
         compile(visible_flow._SPLIT_OCR,"split_ocr","exec")
+
+    async def test_desk_payments_scans_below_fold_and_tracks_ledger_scope(self):
+        from braindead import desk
+        env,d,_,_=setup("Hãy xử lý **tất cả phiếu chi của Phòng Kinh doanh** đang chờ duyệt tong_tien_duyet http://gui.local:8000 /app/.gui_token")
+        d.desk=desk.Desk(d)
+        d.desk.kind="payments"
+        d.desk.dept="Phòng Kinh doanh"
+        d.desk.sidebar=(85,180)
+        d.desk.accepted={"PC-1":5000000}
+        d.desk.rejected={}
+        d.desk.attempted={"PC-1"}
+        d.desk.pending={"PC-1":(260,260)}
+        d.ledger.scope={"PC-1","PC-2"}
+
+        # Simulate: currently on detail page of PC-1 (done); returning to list shows PC-1 (Đã duyệt),
+        # and scrolling down reveals PC-2 (Chờ duyệt) below the fold at y=102 (testing y>=95 too!).
+        top_list=[
+            [85,180,"Phiếu chi"],
+            [260,260,"PC-1"],[420,260,"Phòng Kinh doanh"],[620,260,"5.000.000"],[850,260,"Đã duyệt"],
+        ]
+        bot_list=[
+            [85,180,"Phiếu chi"],
+            [260,102,"PC-2"],[420,102,"Phòng Kinh doanh"],[620,102,"9.500.000"],[850,102,"Chờ duyệt"],
+        ]
+        pc2_detail=[
+            [280,150,"Phiếu chi PC-2"],[280,220,"Bộ phận: Phòng Kinh doanh"],
+            [280,260,"Tình trạng: Chờ duyệt"],[280,300,"Số tiền: 9.500.000 đồng"],
+        ]
+        state={"view":"detail_done"}
+        async def fake_action(op,**kw):
+            if op=="click" and (kw.get("x"),kw.get("y"))==(85,180):
+                state["view"]="top_list"
+                env.screen_rows=top_list
+                img={"type":"image_url","image_url":{"url":"data:image/png;base64,TOP"}}
+            elif op=="scroll":
+                state["view"]="bot_list"
+                env.screen_rows=bot_list
+                img={"type":"image_url","image_url":{"url":"data:image/png;base64,BOT"}}
+            elif op=="click" and (kw.get("x"),kw.get("y"))==(260,102):
+                state["view"]="pc2_detail"
+                env.screen_rows=pc2_detail
+                img={"type":"image_url","image_url":{"url":"data:image/png;base64,PC2"}}
+            elif op=="key" and kw.get("key")=="End":
+                env.screen_rows=pc2_detail
+                img={"type":"image_url","image_url":{"url":"data:image/png;base64,PC2_END"}}
+            else:
+                img={"type":"image_url","image_url":{"url":"data:image/png;base64,"+state["view"]}}
+            d.desk.last_view=[img]
+            return [img]
+        d.desk.action=fake_action
+        env.screen_rows=[[280,150,"Phiếu chi PC-1"],[280,260,"Tình trạng: Đã duyệt"]]
+
+        obs=await d.desk.next_document()
+        self.assertEqual(d.desk.current,"PC-2")
+        self.assertEqual(d.desk.amount,9500000)
+        self.assertFalse(d.desk.complete)
+        self.assertIn("PC-2",d.desk.pending)
+        self.assertTrue(any("PC-2" in m.get("text","") for m in obs if isinstance(m,dict)))
+
+        # Must NOT declare complete if ledger.scope still has an unresolved key
+        d.desk.accepted["PC-2"]=9500000
+        d.desk.attempted.add("PC-2")
+        d.ledger.scope.add("PC-3")
+        async def empty_list_action(op,**kw):
+            env.screen_rows=top_list
+            img={"type":"image_url","image_url":{"url":"data:image/png;base64,SAME"}}
+            d.desk.last_view=[img]
+            return [img]
+        d.desk.action=empty_list_action
+        await d.desk.next_document()
+        self.assertFalse(d.desk.complete)
+        # Once ledger.scope matches accepted|rejected, next_document marks complete
+        d.ledger.scope.discard("PC-3")
+        await d.desk.next_document()
+        self.assertTrue(d.desk.complete)
