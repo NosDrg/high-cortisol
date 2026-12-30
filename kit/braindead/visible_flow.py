@@ -681,12 +681,12 @@ async def _credit_classic(s,opening,rows,today):
         llines=await _ocr_in(s)
         if not target_oid:return imgs,llines,None
         pat=r'\b'+re.escape(target_oid)+r'\b'
-        pt=_ocr_find(llines,pat,x_min=205,x_max=600,y_min=240,y_max=700)
+        pt=_ocr_find(llines,pat,x_min=205,x_max=600,y_min=240,y_max=680)
         if pt:return imgs,llines,pt
         for _ in range(3):
             imgs=await see(s,['scroll',700,440,6])
             llines=await _ocr_in(s)
-            pt=_ocr_find(llines,pat,x_min=205,x_max=600,y_min=160,y_max=700)
+            pt=_ocr_find(llines,pat,x_min=205,x_max=600,y_min=160,y_max=680)
             if pt:return imgs,llines,pt
         return imgs,llines,None
 
@@ -694,7 +694,7 @@ async def _credit_classic(s,opening,rows,today):
     details={}
     for i,row in enumerate(scope['orders']):
         oid,cust=row[0],row[1]
-        opt=_ocr_find(list_lines,r'\b'+re.escape(oid)+r'\b',x_min=205,x_max=600,y_min=240,y_max=700) if i==0 else None
+        opt=_ocr_find(list_lines,r'\b'+re.escape(oid)+r'\b',x_min=205,x_max=600,y_min=240,y_max=680) if i==0 else None
         if not opt:
             _,list_lines,opt=await goto_list(oid)
         require(opt,f'Không tìm thấy liên kết đơn {oid}')
@@ -711,7 +711,16 @@ async def _credit_classic(s,opening,rows,today):
             pay_pt=(_ocr_find(clines,r'khoan thu cua khach',x_min=205,y_min=180,y_max=560)
                     or _ocr_find(clines,r'khoan thu',x_min=205,y_min=220,y_max=560))
             require(inv_pt and pay_pt and abs(inv_pt[0]-pay_pt[0])>25,f'Không tách được liên kết Hóa đơn/Khoản thu của {cust}')
-            inv_img,_,pay_img=await see(s,inv_pt,['wait'],['view'],['key','alt+Left'],['wait'],['view'],pay_pt,['wait'],['view'])
+            inv_top,inv_bot,pay_top,pay_bot=await see(s,inv_pt,['wait'],['view'],['scroll',700,480,8],['view'],['key','alt+Left'],['wait'],pay_pt,['wait'],['view'],['scroll',700,480,8],['view'])
+            acct_imgs=[detail,cust_img,inv_top]
+            if len(s.wf.views)==4:
+                if s.wf.views[1].rgb!=s.wf.views[0].rgb:acct_imgs.append(inv_bot)
+                acct_imgs.append(pay_top)
+                if s.wf.views[3].rgb!=s.wf.views[2].rgb:acct_imgs.append(pay_bot)
+            else:
+                if inv_bot!=inv_top:acct_imgs.append(inv_bot)
+                acct_imgs.append(pay_top)
+                if pay_bot!=pay_top:acct_imgs.append(pay_bot)
             def valid(x,c=cust):
                 account(c,x,today,scope['days'])
                 return x
@@ -725,7 +734,7 @@ async def _credit_classic(s,opening,rows,today):
                 '"invoices":{"HD-...":[tiền_gốc,"YYYY-MM-DD hạn thanh toán",tổng_tiền_đã_phân_bổ_đã_ghi_nhận]}}. '
                 'Nếu thiếu trang không suy đoán.'
             )
-            accounts[cust]=await s.pair('credit_account',acct_prompt,[detail,cust_img,inv_img,pay_img],valid)
+            accounts[cust]=await s.pair('credit_account',acct_prompt,acct_imgs,valid)
 
     require(s.index+2*len(scope['orders'])+2<=s.e.max_steps,'Không đủ lượt kiểm tra sau duyệt')
     plan=decide_credit(scope,accounts,today)
@@ -821,10 +830,17 @@ async def credit(s,opening):
         v=s.wf.views[-1]
         require(_filter_active(s,v),'Mất bộ lọc')
         row_y=344+38*i
-        if row_y>=760:
-            await see(s,['scroll',500,480,4])
-            row_y=min(row_y,740)
-        detail=(await see(s,[105,row_y]))[-1]
+        target_pt=[105,row_y]
+        if row_y>=675:
+            opt=None
+            for _ in range(4):
+                await see(s,['scroll',500,480,4])
+                llines=await _ocr_in(s)
+                opt=_ocr_find(llines,r'\b'+re.escape(oid)+r'\b',x_min=20,x_max=500,y_min=160,y_max=680)
+                if opt:break
+            require(opt,f'Không tìm thấy dòng đơn {oid} sau khi cuộn')
+            target_pt=opt
+        detail=(await see(s,target_pt))[-1]
         details[oid]=detail
         require(green(s.wf.views[-1],1056,200),'Không phải đơn chờ')
         if cust not in accounts:

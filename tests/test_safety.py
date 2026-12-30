@@ -2035,3 +2035,21 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         # 3. prompt emits stdlib docx hint for document/PII tasks without polluting minimal prompt
         self.assertIn('zipfile',prompt.system_prompt('Rà soát dữ liệu cá nhân trong thư mục /app/tai_lieu'))
         self.assertNotIn('zipfile',prompt.system_prompt('Lập báo cáo'))
+
+    def test_credit_remote_y_bounds_and_multi_viewport_invoice_scroll(self):
+        import inspect
+        from braindead import visible_flow, queue_ui
+        # 1. _ocr_find with y_max=680 rejects y>=690 (remote desktop validate cap is y<690)
+        lines=[[[240,688,320,702,"DH-9999"]],[[240,660,320,676,"DH-8888"]]]
+        self.assertIsNone(visible_flow._ocr_find(lines,r"\bDH-9999\b",x_min=205,x_max=600,y_min=160,y_max=680))
+        pt=visible_flow._ocr_find(lines,r"\bDH-8888\b",x_min=205,x_max=600,y_min=160,y_max=680)
+        self.assertEqual(pt,[280,668])
+        self.assertTrue(queue_ui.validate([pt],True))
+        # 2. Invoice+payment scroll sequence in _credit_classic passes remote validate
+        seq=[[312,337],['wait'],['view'],['scroll',700,480,8],['view'],['key','alt+Left'],['wait'],[474,337],['wait'],['view'],['scroll',700,480,8],['view']]
+        payload=queue_ui.validate(seq,True)
+        self.assertEqual(sum(a['type']=='view' for a in payload),4)
+        # 3. Green-theme credit scrolls before hitting y>=690
+        src=inspect.getsource(visible_flow.credit)
+        self.assertIn('row_y>=675',src)
+        self.assertNotIn('row_y>=760',src)
