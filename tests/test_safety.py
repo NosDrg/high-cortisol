@@ -1812,3 +1812,81 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         r2=await wf.call("work_queue",{"steps_json":'[["click",62,617],["view"]]',"note":"select"})
         self.assertFalse(any("KHÔNG đổi" in m.get("text","") for m in r1 if isinstance(m,dict)))
         self.assertTrue(any("KHÔNG đổi" in m.get("text","") for m in r2 if isinstance(m,dict)))
+
+    async def test_credit_classic_sidebar_ocr_split_policy_and_blue_buttons(self):
+        from datetime import date
+        from PIL import Image
+        from braindead import visible_flow
+        from braindead.desk_pixels import View
+
+        # 1. _is_classic_credit distinguishes sidebar ERP from green-header ERP
+        im_white=Image.new("RGB",(1280,720),(255,255,255))
+        v_white=View(im_white.tobytes())
+        rows_classic=[
+            [75,271,"Duyệt công nợ"],[75,305,"Khách hàng"],[75,334,"Hóa đơn"],
+            [327,220,"Quy chế bán chịu (PDF)"],[325,256,"Đơn chờ duyệt công nợ"]
+        ]
+        self.assertTrue(visible_flow._is_classic_credit(v_white,rows_classic))
+        im_green=Image.new("RGB",(1280,720),(255,255,255))
+        for x in range(1000,1200):
+            for y in range(95,110):im_green.putpixel((x,y),(20,83,45))
+        self.assertFalse(visible_flow._is_classic_credit(View(im_green.tobytes()),rows_classic))
+        self.assertFalse(visible_flow._is_classic_credit(v_white,rows_classic+[[1080,178,"Chờ duyệt công nợ"]]))
+
+        # 2. Word-box _ocr_find splits adjacent links on the same line (case-insensitive)
+        word_line=[
+            [250,330,275,344,"Hóa"],[280,330,305,344,"đơn"],[310,330,332,344,"của"],[337,330,375,344,"khách"],
+            [405,330,445,344,"Khoản"],[450,330,472,344,"thu"],[477,330,499,344,"của"],[504,330,542,344,"khách"],
+        ]
+        p_inv=visible_flow._ocr_find([word_line],r"hoa don cua khach",x_min=205,y_min=200,y_max=500)
+        p_pay=visible_flow._ocr_find([word_line],r"khoan thu cua khach",x_min=205,y_min=200,y_max=500)
+        self.assertEqual(p_inv,[312,337])
+        self.assertEqual(p_pay,[474,337])
+        self.assertGreater(abs(p_pay[0]-p_inv[0]),100)
+
+        # 3. _blue_buttons detects white-on-blue stacked buttons with white text inside
+        im_btn=Image.new("RGB",(1280,720),(255,255,255))
+        for y in range(436,464):
+            for x in range(242,306):im_btn.putpixel((x,y),(30,100,220))
+        for y in range(446,454):
+            for x in range(262,286):im_btn.putpixel((x,y),(255,255,255))  # white label cutout
+        for y in range(540,568):
+            for x in range(242,336):im_btn.putpixel((x,y),(30,100,220))
+        for y in range(550,558):
+            for x in range(266,310):im_btn.putpixel((x,y),(255,255,255))
+        btns=visible_flow._blue_buttons(View(im_btn.tobytes()),y_min=220,y_max=685)
+        self.assertEqual(len(btns),2)
+        self.assertTrue(265<=btns[0][0]<=282 and 446<=btns[0][1]<=454)
+        self.assertTrue(280<=btns[1][0]<=298 and 550<=btns[1][1]<=558)
+
+        # 4. Generalized policy rules: days=0, gold +5%, prepaid exempt, today_applied reconciliation, ocr_orders check
+        today=date(2026,12,4)
+        scope={
+            "days":0,"gold_bonus_pct":5,"prepaid_exempt":True,"count":4,
+            "orders":[
+                ["DH-1","KH-1","2026-12-04 07:31",50000000,False],
+                ["DH-2","KH-1","2026-12-04 07:35",20000000,False],
+                ["DH-3","KH-2","2026-12-04 07:40",65000000,False],
+                ["DH-4","KH-3","2026-12-04 07:45",90000000,True],
+            ],
+        }
+        with self.assertRaisesRegex(ValueError,"không khớp bảng hiển thị"):
+            visible_flow.credit_scope(scope,today,ocr_orders=["DH-1","DH-9","DH-3","DH-4"])
+        accounts={
+            "KH-1":{"customer":"KH-1","grade":"Vàng","limit":200000000,"debt":160000000,
+                    "invoices":{"HD-1":[160000000,"2026-12-04",0]}},  # due today -> not overdue at days=0; Gold +5% -> 210M
+            "KH-2":{"customer":"KH-2","grade":"Bạc","limit":250000000,"debt":196745000,"today_applied":18000000,
+                    "invoices":{"HD-2":[219800000,"2026-12-13",71800000],
+                                "HD-3":[48745000,"2026-12-10",18000000],
+                                "HD-4":[67000000,"2026-09-18",67000000]}},  # true debt 178,745,000 + 65M = 243,745,000 <= 250M
+            "KH-3":{"customer":"KH-3","grade":"Đồng","limit":50000000,"debt":40000000,
+                    "invoices":{"HD-5":[40000000,"2026-12-01",0]}},  # overdue, but DH-4 is prepaid -> approve!
+        }
+        plan=visible_flow.decide_credit(scope,accounts,today)
+        self.assertIsNone(plan["DH-1"]["reason"])       # 160M + 50M = 210M <= 200M*1.05
+        self.assertEqual(plan["DH-2"]["reason"],"VUOT_HAN_MUC")  # 210M + 20M > 210M
+        self.assertIsNone(plan["DH-3"]["reason"])       # 178,745,000 + 65M <= 250M
+        self.assertEqual(plan["DH-3"]["previous"],178745000)
+        self.assertIsNone(plan["DH-4"]["reason"])       # prepaid exempt despite overdue & limit
+        # Ensure _SPLIT_OCR compiles cleanly
+        compile(visible_flow._SPLIT_OCR,"split_ocr","exec")
