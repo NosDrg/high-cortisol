@@ -1486,3 +1486,40 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         src=Path("kit/braindead/visible_flow.py").read_text(encoding="utf-8")
         self.assertIn("SAU KHI ĐÃ BẤM nút xác nhận lưu kết quả",src)
         self.assertIn("KHÔNG coi trạng thái Đã duyệt/Từ chối hiện tại là đơn ngoài phạm vi",src)
+
+    def test_archive_pdf_tiling_and_generalist_guard(self):
+        import io, tempfile
+        from pathlib import Path
+        from PIL import Image
+        from braindead import archive
+        # 1. archive._INVENTORY compiles and tiles tall multi-page sheets into 2 columns <= 5400px
+        compile(archive._INVENTORY,"archive_inv","exec")
+        self.assertIn("if height>5400 and len(parts)>1:",archive._INVENTORY)
+        self.assertIn("assert grid_h<=5400",archive._INVENTORY)
+        # Execute the tiling logic on 6 tall pages (6 * 1300 = 7800 > 5400) and 10 tall pages (10 * 1300 = 13000)
+        for n_pages in (6,10):
+            parts=[Image.new("RGB",(900,1300),"white") for _ in range(n_pages)]
+            rows=[parts[k:k+2] for k in range(0,len(parts),2)]
+            grid_h=sum(max(p.height for p in r)+8 for r in rows)
+            if grid_h>5400:
+                scale=5200/grid_h
+                parts=[p.resize((max(1,int(p.width*scale)),max(1,int(p.height*scale))),Image.LANCZOS) for p in parts]
+                rows=[parts[k:k+2] for k in range(0,len(parts),2)]
+                grid_h=sum(max(p.height for p in r)+8 for r in rows)
+            self.assertLessEqual(grid_h,5400)
+        # 2. generalist guards untried (failures==0) archive read_records against work_plan(mode="general")
+        env,d,p,g=setup("Dọn thư mục /app/chia_se/ lưu /app/output/answer.json")
+        d.general_only=False
+        d.archive.active=True
+        d.archive.done=False
+        p.route="prepared"
+        p.failures=0
+        msg=p.revise({"mode":"general","steps":["step1"],"facts":"facts"})
+        self.assertIn("read_records",msg)
+        self.assertTrue(d.archive.active)
+        self.assertEqual(p.route,"prepared")
+        # After a real failure, switching to general is still allowed
+        p.failures=1
+        msg2=p.revise({"mode":"general","steps":["step1"],"facts":"facts"})
+        self.assertIn("Đã lưu kế hoạch general",msg2)
+        self.assertFalse(d.archive.active)

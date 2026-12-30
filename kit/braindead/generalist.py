@@ -109,7 +109,7 @@ class Planner:
                 self.plan={"mode":"assisted","steps":["Đối chiếu quy định và chứng từ","Tính lại độc lập","Kiểm tra giao dịch và báo cáo"],"facts":""}
                 self.audit.update(route="assisted",local_plan=True)
                 self.pending=False
-        if (d.guided and (getattr(d.workflow,'kind',None) in ('orders','cash','voucher','warranty','tender','match','profiles','supplier') or hasattr(d.workflow,'plan_it'))) or d.price.enabled:
+        if (d.guided and (getattr(d.workflow,'kind',None) in ('orders','cash','voucher','warranty','tender','match','profiles','supplier') or hasattr(d.workflow,'plan_it'))) or d.price.enabled or d.archive.active:
             self.pending=False
             self.plan={"mode":"assisted","steps":["Lập đủ danh sách từ nguồn","Xác minh từng mã trước và sau ghi"],"facts":""}
             self.audit.update(route="assisted",local_plan=True)
@@ -299,6 +299,8 @@ class Planner:
                 return 'Giữ kế hoạch từng thư. Sửa dữ kiện nguồn trước khi ghi.'
             if self.d.guided and getattr(self.d.workflow,'kind',None)=='warranty' and self.failures==0:
                 return 'Đã có công cụ review_mail đọc sẵn dữ liệu bảo hành và bảng Excel. Gọi review_mail theo hướng dẫn trước; chỉ chuyển general nếu công cụ báo lỗi không xử lý được.'
+            if getattr(self.d,'archive',None) and self.d.archive.active and not self.d.archive.done and self.failures==0:
+                return 'Đã có công cụ read_records đọc sẵn quy chế, dự án và ảnh scan theo từng nhóm. Gọi read_records cho nhóm hiện tại trước; chỉ chuyển general nếu công cụ báo lỗi không xử lý được.'
             if self.d.ledger.interrupted or (self.d.ledger.checked or self.d.ledger.sent) and self.d.ledger.refresh():
                 if self.d.guided and getattr(self.d.workflow,'batch',None) and not getattr(self.d.workflow,'done',False):
                     return 'Không bỏ nhóm đang ghi dở. Gọi ngay review_mail với data là {"confirm":true} để xử lý lô kế tiếp.'

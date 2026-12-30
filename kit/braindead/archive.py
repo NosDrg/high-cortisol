@@ -61,12 +61,30 @@ for i,p in enumerate(sorted(root.rglob('*'))):
         assert 1<=len(pages)<=12
         parts=[panel(page) for page in pages]
         height=sum(part.height+8 for part in parts)
-        assert height<=5400
-        sheet=Image.new('RGB',(max(part.width for part in parts),height),'white')
-        y=0
-        for part in parts:
-            sheet.paste(part,(0,y))
-            y+=part.height+8
+        if height>5400 and len(parts)>1:
+            rows=[parts[k:k+2] for k in range(0,len(parts),2)]
+            grid_h=sum(max(p.height for p in r)+8 for r in rows)
+            if grid_h>5400:
+                scale=5200/grid_h
+                parts=[p.resize((max(1,int(p.width*scale)),max(1,int(p.height*scale))),Image.LANCZOS) for p in parts]
+                rows=[parts[k:k+2] for k in range(0,len(parts),2)]
+                grid_h=sum(max(p.height for p in r)+8 for r in rows)
+            assert grid_h<=5400
+            col0=max(r[0].width for r in rows)
+            col1=max((r[1].width for r in rows if len(r)>1),default=0)
+            sheet=Image.new('RGB',(col0+(col1+8 if col1 else 0),grid_h),'white')
+            y=0
+            for r in rows:
+                sheet.paste(r[0],(0,y))
+                if len(r)>1:sheet.paste(r[1],(col0+8,y))
+                y+=max(p.height for p in r)+8
+        else:
+            assert height<=5400
+            sheet=Image.new('RGB',(max(part.width for part in parts),height),'white')
+            y=0
+            for part in parts:
+                sheet.paste(part,(0,y))
+                y+=part.height+8
         pic=temp/('review%d.png'%i)
         sheet.save(pic)
         entry['image']=str(pic)
