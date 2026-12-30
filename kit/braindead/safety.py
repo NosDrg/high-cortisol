@@ -133,13 +133,29 @@ class Gate:
         self.pinned_policy=None
         self.screen_sources={}
         self.mail_frames=deque(maxlen=12)
+        self.viewed_frames=deque(maxlen=16)
         self.mail_kind=None
         self.stats.update(prevented_repeats=0,semantic_checks=0)
+
+    def _remember_frames(self,imgs):
+        seen={im.get('image_url',{}).get('url') for im in self.viewed_frames}
+        for im in imgs:
+            if not isinstance(im,dict) or im.get('type')!='image_url':continue
+            url=(im.get('image_url') or {}).get('url','')
+            if not url or url in seen:continue
+            try:
+                from .visible_flow import _is_blank
+                if _is_blank(im):continue
+            except Exception:
+                pass
+            seen.add(url)
+            self.viewed_frames.append(im)
 
     def begin(self,evidence):
         first=excerpt(evidence,15000)
         if first:self.sources.append(first)
         self.photos.extend(pictures(evidence))
+        if self.d.gui:self._remember_frames(pictures(evidence))
         # Preserve page labels when matching a document to the original transaction.
         if getattr(self.d.workflow,'kind',None) in ('orders','match','tender') and isinstance(evidence,list):
             self.source_images=[p for p in evidence if p.get('type')=='image_url' or (
@@ -195,7 +211,10 @@ class Gate:
                     waiting_for_web_readback=self.web_needs_read)
 
     def observe(self,fn,value,note=""):
-        self.photos.extend(pictures(value))
+        imgs=pictures(value)
+        self.photos.extend(imgs)
+        if self.d.gui and fn in ('gui','work_queue','gui_steps','enter_answers','document') and imgs:
+            self._remember_frames(imgs)
         if self.mail_kind and fn in ('gui','work_queue','fill_reply','save_desk'):
             for img in pictures(value):
                 if img not in self.mail_frames:self.mail_frames.append(img)
@@ -740,15 +759,22 @@ class Gate:
                            if self.mail_kind=='profiles' else 'Trong decision_json bắt buộc thêm to (email người nhận trên thư đi). ')
             if not self.mail_kind and not (book and (book.cash or book.scope)) and not self.env.artifacts:
                 seen_imgs=[*original,proof.after,pics[-1]]
-                for im in list(self.source_images)[:2]:
-                    if isinstance(im,dict) and im.get('type')=='image_url' and im not in seen_imgs and im not in support:
-                        support.append(im)
-                newest=[]
-                for im in reversed(list(self.recent)[-6:]):
-                    if isinstance(im,dict) and im.get('type')=='image_url' and im not in seen_imgs and im not in support and im not in newest:
-                        newest.append(im)
-                    if len(support)+len(newest)>=6:break
-                support.extend(reversed(newest))
+                seen_urls={im.get('image_url',{}).get('url') for im in seen_imgs if isinstance(im,dict)}
+                candidates=[]
+                for im in [*list(self.source_images)[:2],*list(self.viewed_frames),*list(self.photos),*list(self.recent)[-6:]]:
+                    if not isinstance(im,dict) or im.get('type')!='image_url':continue
+                    url=(im.get('image_url') or {}).get('url','')
+                    if not url or url in seen_urls:continue
+                    try:
+                        from .visible_flow import _is_blank
+                        if _is_blank(im):continue
+                    except Exception:
+                        pass
+                    seen_urls.add(url)
+                    candidates.append(im)
+                if len(candidates)>8:
+                    candidates=candidates[:4]+candidates[-4:]
+                support.extend(candidates)
                 if self.stats.get("approved",0)>0:
                     cash+="Bước lưu đáp án đã được đối chiếu trước đó; nếu ảnh sau lưu hiển thị xác nhận đã lưu cùng đủ giá trị đã nhập thì trả match, không từ chối chỉ vì trang khác của tài liệu không nằm trên màn hình hiện tại. "
             if book and (book.scope or book.cash):

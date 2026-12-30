@@ -1744,3 +1744,37 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         strip=visible_flow._zoom_strip([v,v],(600,500,1070,584),scale=2.5)
         self.assertEqual(strip['type'],'image_url')
         self.assertTrue(strip['image_url']['url'].startswith('data:image/png;base64,'))
+
+    async def test_gui_viewer_finish_audit_retains_all_viewed_pages_not_text_recent(self):
+        import base64, io
+        from PIL import Image
+        def mk_img(rgb):
+            im=Image.new("RGB",(64,64),rgb)
+            im.putpixel((10,10),(255-rgb[0],255-rgb[1],255-rgb[2]))
+            buf=io.BytesIO(); im.save(buf,format="PNG")
+            return {"type":"image_url","image_url":{"url":"data:image/png;base64,"+base64.b64encode(buf.getvalue()).decode()}}
+        blank_im=Image.new("RGB",(64,64),(0,0,0))
+        b_buf=io.BytesIO(); blank_im.save(b_buf,format="PNG")
+        blank={"type":"image_url","image_url":{"url":"data:image/png;base64,"+base64.b64encode(b_buf.getvalue()).decode()}}
+        env,d,p,g=setup("Xem chứng từ trên màn hình X11")
+        d.gui=True; env.artifacts=[]
+        pages=[mk_img((200+i*10,220,240)) for i in range(5)]
+        after=mk_img((180,240,180))
+        fresh=mk_img((170,235,175))
+        g.begin([blank])
+        for pg in pages:
+            g.observe("work_queue",[{"type":"text","text":"ok"},pg])
+        # Repeat page 5 several times so deque(maxlen=5) self.photos evicts pages 1 & 2
+        for _ in range(4):
+            g.observe("work_queue",[{"type":"text","text":"ok"},pages[-1]])
+        d.proof.record([{"type":"type"},{"type":"click"}],[after])
+        env.call=AsyncMock(return_value=[fresh])
+        msg=await g.dispatch(p,"finish",{"summary":"done"},5,120)
+        self.assertIn("Đang đối chiếu nguồn riêng",msg)
+        pending_imgs=g.pending[4]
+        urls=[im["image_url"]["url"] for im in pending_imgs if isinstance(im,dict) and im.get("type")=="image_url"]
+        self.assertNotIn(blank["image_url"]["url"],urls)
+        for pg in pages:
+            self.assertIn(pg["image_url"]["url"],urls)
+        self.assertIn(after["image_url"]["url"],urls)
+        self.assertIn(fresh["image_url"]["url"],urls)
