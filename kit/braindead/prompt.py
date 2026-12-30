@@ -49,6 +49,8 @@ def system_prompt(instruction: str) -> str:
         sections.append(_PDF)
     if ".xlsx" in text or "excel" in text or "bảng tính" in text:
         sections.append(_SHEET)
+    if not (remote or x11) and any(w in text for w in (".docx", "dữ liệu cá nhân", "thư mục", "tài liệu")):
+        sections.append("Tệp .docx đọc bằng thư viện chuẩn zipfile + xml.etree.ElementTree (word/document.xml), không import docx hay pandas.")
     if not (remote or x11) and any(word in text for word in (".png", ".jpg", "ảnh", "bản chụp")):
         sections.append("Dùng view_image(path) cho ảnh. Khi chữ nhỏ, cắt vùng bằng Python vào /tmp, đối chiếu mã, dấu và số.")
     if re.search(r"/app/output/[\w-]", text):

@@ -2015,3 +2015,23 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(sess.matches(declared,{**bad_dict,"to":"truong.phong@hoabinh.vn"}))
         self.assertFalse(sess.matches(declared,good))  # missing 'to' still rejected
         self.assertTrue(sess.matches(declared,{**good,"to":"truong.phong@hoabinh.vn"}))
+
+    def test_unseen_log_timezones_receipt_number_strings_and_docx_stdlib_prompt(self):
+        from braindead import evidence_files, prompt
+        # 1. Log decode_line handles UTC+7, GMT+7, UTC+07:00, +7, GMT, UTC-5
+        dt1,lv1,sv1,cd1=evidence_files.decode_line('[12/04/2026 01:30:04 UTC+7] ERROR auth (ERR-102)')
+        dt2,lv2,sv2,cd2=evidence_files.decode_line('{"timestamp":"11/04/2026 18:30:04","tz":"GMT","severity":"ERROR","service":"auth","err_code":"ERR-102"}')
+        dt3,lv3,sv3,cd3=evidence_files.decode_line('ts=12-04-2026\\ 01:30:04 tz=UTC+07:00 level=ERROR svc=auth err=ERR-102')
+        self.assertEqual((dt1.strftime('%Y-%m-%d %H:%M:%S'),lv1,sv1,cd1),('2026-04-12 01:30:04','ERROR','auth','ERR-102'))
+        self.assertEqual(dt2,dt1)
+        self.assertEqual(dt3,dt1)
+        # 2. receipt_rows safely coerces formatted integer strings and rejects booleans/malformed strings
+        rows=evidence_files.receipt_rows([{'a.png':{'so_phieu':'0012','ngay':'09/02/2026','nguoi_nop':'Nguyễn A',
+            'so_tien_so':'1.970.000','so_tien_chu':'1.980.000','so_tien':'1.970.000','ly_do':'Thu tiền'}}],
+            task_text='Ưu tiên số tiền viết bằng chữ')
+        self.assertEqual(rows,[['0012','09/02/2026','Nguyễn A','1980000','Thu tiền']])
+        self.assertIsNone(evidence_files._receipt_int(True))
+        self.assertIsNone(evidence_files._receipt_int('1.5'))
+        # 3. prompt emits stdlib docx hint for document/PII tasks without polluting minimal prompt
+        self.assertIn('zipfile',prompt.system_prompt('Rà soát dữ liệu cá nhân trong thư mục /app/tai_lieu'))
+        self.assertNotIn('zipfile',prompt.system_prompt('Lập báo cáo'))

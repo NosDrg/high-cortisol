@@ -212,6 +212,19 @@ assert all_logs
 print(json.dumps(all_logs,ensure_ascii=False))
 '''
 ZONE=timezone(timedelta(hours=7))
+def _tz_offset(tz):
+    t=str(tz or '').strip().upper()
+    if t in ('UTC','GMT','Z','UTC+0','UTC-0','GMT+0','GMT-0'):
+        return '+0000'
+    for pfx in ('UTC','GMT'):
+        if t.startswith(pfx) and len(t)>len(pfx) and t[len(pfx)] in '+-':
+            t=t[len(pfx):]
+            break
+    m=re.fullmatch(r'([+-])(\d{1,2})(?::?(\d{2}))?',t)
+    if m:
+        return f'{m[1]}{int(m[2]):02d}{int(m[3] or 0):02d}'
+    return tz
+
 def decode_line(l):
     if l.startswith('{'):
         d=json.loads(l)
@@ -229,7 +242,7 @@ def decode_line(l):
         dt=datetime.fromisoformat(stamp.replace('Z','+00:00'))
         require(dt.tzinfo is not None,'Thiếu múi giờ')
         return dt.astimezone(ZONE),level,name,msg[0].strip('[]') if msg else None
-    off='+0000' if tz in ('UTC','Z') else tz
+    off=_tz_offset(tz)
     dt=datetime.strptime(stamp+' '+off,'%d/%m/%Y %H:%M:%S %z')
     return dt.astimezone(ZONE),level,name,code
 
@@ -359,6 +372,14 @@ def _receipt_order(header):
     return order
 
 
+def _receipt_int(value):
+    if type(value) is int:return value
+    if isinstance(value,str):
+        s=value.strip()
+        if re.fullmatch(r'(?:\d+|\d{1,3}(?:[.,\s]\d{3})+)',s):
+            return int(re.sub(r'[.,\s]+','',s))
+    return None
+
 def receipt_rows(batches,task_text='',header=None):
     """Validate, resolve words-over-digits when stated, and deduplicate handwritten receipts."""
     prefer_words=bool(re.search(r'(?:ưu\s+tiên|lấy\s+theo|ghi\s+theo|căn\s+cứ)[^.\n]{0,40}(?:bằng\s+chữ|chữ\s+viết)|viết\s+bằng\s+chữ',task_text,re.I))
@@ -377,14 +398,14 @@ def receipt_rows(batches,task_text='',header=None):
             require(re.fullmatch(r'\d{1,12}',sp),'Số phiếu không hợp lệ')
             datetime.strptime(ngay,'%d/%m/%Y')
             require(bool(nguoi) and bool(ly_do),'Thiếu người nộp hoặc lý do')
-            amt_words=rec.get('so_tien_chu')
-            amt_digits=rec.get('so_tien_so')
-            amt=rec.get('so_tien')
-            if type(amt_words)==int and amt_words>0 and type(amt_digits)==int and amt_digits>0 and amt_words!=amt_digits:
+            amt_words=_receipt_int(rec.get('so_tien_chu'))
+            amt_digits=_receipt_int(rec.get('so_tien_so'))
+            amt=_receipt_int(rec.get('so_tien'))
+            if amt_words is not None and amt_words>0 and amt_digits is not None and amt_digits>0 and amt_words!=amt_digits:
                 amt=amt_words if prefer_words else amt
-            elif type(amt_words)==int and amt_words>0 and amt is None:
+            elif amt_words is not None and amt_words>0 and amt is None:
                 amt=amt_words
-            elif type(amt_digits)==int and amt_digits>0 and amt is None:
+            elif amt_digits is not None and amt_digits>0 and amt is None:
                 amt=amt_digits
             require(type(amt)==int and 0<amt<10**13,'Số tiền không hợp lệ')
             vals=dict(so_phieu=sp,ngay=ngay,nguoi_nop=nguoi,so_tien=str(amt),ly_do=ly_do)
