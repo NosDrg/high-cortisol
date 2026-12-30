@@ -2053,3 +2053,18 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
         src=inspect.getsource(visible_flow.credit)
         self.assertIn('row_y>=675',src)
         self.assertNotIn('row_y>=760',src)
+
+    def test_pii_precision_prompt_and_leave_ui_department_punctuation(self):
+        from braindead import prompt, leave_ui
+        msg=prompt.system_prompt("Rà soát dữ liệu cá nhân trong /app/chia_se và xuất /app/output/answer.json")
+        self.assertIn("khoảng trắng/gạch ngang",msg)
+        self.assertIn("máy bàn",msg)
+        self.assertNotIn("máy bàn",prompt.system_prompt("Lập báo cáo"))
+        # leave_ui._plan accepts hyphenated or comma/period-delimited unseen department names
+        dept,reasons,rows=leave_ui._plan(
+            {"decisions":[{"row":1,"decision":"approve"}]},
+            "DISPLAY=:99 Duyệt đơn của phòng Hành chính - Nhân sự, dùng mã `HET_PHEP`."
+        )
+        self.assertEqual(dept,"Hành chính - Nhân sự")
+        self.assertEqual(reasons,["HET_PHEP"])
+        self.assertEqual(rows,{1:("approve","")})

@@ -51,6 +51,8 @@ def system_prompt(instruction: str) -> str:
         sections.append(_SHEET)
     if not (remote or x11) and any(w in text for w in (".docx", "dữ liệu cá nhân", "thư mục", "tài liệu")):
         sections.append("Tệp .docx đọc bằng thư viện chuẩn zipfile + xml.etree.ElementTree (word/document.xml), không import docx hay pandas.")
+    if not (remote or x11) and "dữ liệu cá nhân" in text:
+        sections.append("Đọc đủ quy chế, bảng loại trừ và từ điển trường trước khi viết mã quét; khớp cả số viết tách bằng khoảng trắng/gạch ngang (CCCD, SĐT, hộ chiếu) và phân biệt rõ SĐT di động cá nhân với máy bàn, hotline, MST, mã nội bộ.")
     if not (remote or x11) and any(word in text for word in (".png", ".jpg", "ảnh", "bản chụp")):
         sections.append("Dùng view_image(path) cho ảnh. Khi chữ nhỏ, cắt vùng bằng Python vào /tmp, đối chiếu mã, dấu và số.")
     if re.search(r"/app/output/[\w-]", text):

@@ -18,7 +18,7 @@ def schema():
 
 
 def _plan(args, instruction):
-    match = re.search(r"của phòng\s+([\w ]+?)(?=\*\*| đều phải| trong tuần| \()", instruction, re.I)
+    match = re.search(r"của phòng\s+([\w -]+?)(?=\*\*| đều phải| trong tuần| \(|,|\.)", instruction, re.I)
     reasons = sorted(set(re.findall(r"\x60([A-Z]+(?:_[A-Z]+)+)\x60", instruction)))
     if not match or not reasons or special._desktop(instruction) != "x11":
         raise ValueError()
