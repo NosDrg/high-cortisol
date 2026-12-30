@@ -367,8 +367,14 @@ class Gate:
                         evidence.extend([text('Phiếu dự kiến '+k+'. Kiểm tra đúng mã và chứng từ bằng ảnh. Không tin ghi chú.'),receipts[k]])
                 pages=list(self.policies)+getattr(self.d.desk,'policy_view',[])+focused[:2]
                 output=[]
-                for pic in reversed(pages+list(self.photos)[-4:]):
-                    if pic not in output:output.append(pic)
+                seen_urls=set()
+                for pic in reversed(pages+list(self.viewed_frames)[-6:]+list(self.photos)[-4:]):
+                    url=(pic.get('image_url') or {}).get('url') if isinstance(pic,dict) else None
+                    if url:
+                        if url in seen_urls:continue
+                        seen_urls.add(url)
+                    elif pic in output:continue
+                    output.append(pic)
                 evidence.extend(reversed(output))
             elif direct is not None and self.source_images:evidence.extend(self.source_images)
             else:evidence.extend(self.photos)
@@ -735,10 +741,10 @@ class Gate:
                 for im in getattr(self.d.desk,'policy_view',[])[-2:]:
                     if isinstance(im,dict) and im.get('type')=='image_url' and im not in seen_imgs and im not in support:
                         support.append(im)
-                for im in reversed(list(self.photos)[-6:]):
+                for im in reversed([*list(self.viewed_frames)[-8:],*list(self.photos)[-4:]]):
                     if isinstance(im,dict) and im.get('type')=='image_url' and im not in seen_imgs and im not in support:
                         support.append(im)
-                    if len(support)>=5:break
+                    if len(support)>=6:break
             if self.mail_kind:
                 from .queue_ui import mail_review
                 cash=mail_review(self.mail_kind)+' Thiếu trạng thái hoặc ảnh thì trả unknown. '

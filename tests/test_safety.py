@@ -1778,3 +1778,37 @@ class SafetyTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn(pg["image_url"]["url"],urls)
         self.assertIn(after["image_url"]["url"],urls)
         self.assertIn(fresh["image_url"]["url"],urls)
+
+    async def test_vacation_gui_audit_retains_top_detail_frame_and_warns_on_same_screen_clicks(self):
+        import base64, io
+        from PIL import Image
+        from braindead import queue_ui
+        def mk_img(rgb):
+            im=Image.new("RGB",(64,64),rgb)
+            im.putpixel((10,10),(255-rgb[0],255-rgb[1],255-rgb[2]))
+            buf=io.BytesIO(); im.save(buf,format="PNG")
+            return {"type":"image_url","image_url":{"url":"data:image/png;base64,"+base64.b64encode(buf.getvalue()).decode()}}
+        # 1. GUI risk audit keeps distinct top-of-detail frame even after repeated identical bottom clicks
+        env,d,p,g=setup("Duyệt đơn nghỉ phép nhân sự http://gui.local:8000 /app/.gui_token")
+        d.gui=True
+        top_detail=mk_img((210,220,230))
+        bot_detail=mk_img((190,200,210))
+        g.observe("work_queue",[{"type":"text","text":"ok"},top_detail,bot_detail])
+        for _ in range(6):
+            g.observe("work_queue",[{"type":"text","text":"ok"},bot_detail])
+        g.enqueue("action","work_queue",{"steps_json":'[["click",80,533],["view"]]',"note":"Bấm Lưu"},"Kiem tra")
+        req=g.isolated("vnpt/v-pro")
+        urls=[m["image_url"]["url"] for m in req["messages"][1]["content"] if isinstance(m,dict) and m.get("type")=="image_url"]
+        self.assertIn(top_detail["image_url"]["url"],urls)
+        self.assertIn(bot_detail["image_url"]["url"],urls)
+        # 2. work_queue warns after 2 consecutive same_screen click/key operations
+        wf=queue_ui.Workflow(d)
+        wf.kind="vacation"; wf.active=True; wf.remote=True
+        async def fake_exec(steps):
+            d.same_screen=True
+            return [queue_ui.label("ok"),bot_detail]
+        wf.execute=fake_exec
+        r1=await wf.call("work_queue",{"steps_json":'[["click",62,617],["view"]]',"note":"select"})
+        r2=await wf.call("work_queue",{"steps_json":'[["click",62,617],["view"]]',"note":"select"})
+        self.assertFalse(any("KHÔNG đổi" in m.get("text","") for m in r1 if isinstance(m,dict)))
+        self.assertTrue(any("KHÔNG đổi" in m.get("text","") for m in r2 if isinstance(m,dict)))
