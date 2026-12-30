@@ -144,7 +144,7 @@ _ADVICE={
  'supplier':'Mở thư yêu cầu, tài liệu quy chế, và các báo giá trong từng thư. Đối chiếu số lượng từng kho, phí, hiệu lực, ngày giao và dấu. Trở lại hộp thư, cuộn xuống form. Chỉ trả lời thư yêu cầu đúng một lần. Điền bằng Tab. Ghi đúng 3 dòng có dấu theo đề.',
  'profiles':'Xem Yêu cầu hỗ trợ và MST, nhớ mã KH. Trong hộp thư chỉ mở bản mới nhất từng KH. Bấm liên kết ảnh để xem dấu, MST, địa chỉ. Phân biệt MST và mã KH. Chỉ đóng yêu cầu đúng, trả lời một lần từng thư trong phạm vi. Form có 4 ô Đến, Tiêu đề, Mã thư trả lời, Nội dung rồi nút Gửi. Dùng Tab.',
  'credit':'Xem quy chế bán chịu và lọc bằng nút Chờ duyệt công nợ. Mở từng đơn và khách hàng, lấy hạn mức, hóa đơn, thu, xét thứ tự, chỉ xử lý đơn chờ. Đọc lại quyết định sau xác nhận.',
- 'vacation':'Quy chế PDF đã đọc sẵn ở ảnh đầu nếu có, KHÔNG mở lại tab PDF. Cuộn XUỐNG dùng số DƯƠNG (vd. ["scroll",700,450,8]), cuộn LÊN mới dùng số âm. Nếu bảng có ô Lọc thì lọc ngay theo tên phòng ban. Mở chi tiết từng mã đúng phòng đang chờ, đối chiếu hồ sơ, quỹ phép, ngày lễ, giấy tờ. Để về danh sách, bấm liên kết Danh sách / Nghỉ phép / Đơn nghỉ phép ở đầu trang (KHÔNG dùng alt+Left sau khi bấm Lưu vì trình duyệt có thể hiện lại biểu mẫu cũ, và không bấm ctrl+1 khi đang ở tab 1). Khi đã thấy "Đã lưu" hoặc "Không có thay đổi nào để lưu", không bấm Lưu lại mà về danh sách kiểm tra trạng thái thật. Bước chỉ đọc/mở đơn/mở dropdown/về danh sách thì viết note ngắn gọn chỉ nêu thao tác xem (không ghi từ duyệt/từ chối/lưu ở bước chỉ đọc). Đừng thay đổi ngoài phòng. Kiểm tra lại sau lưu.',
+ 'vacation':'Quy chế PDF đã đọc sẵn ở ảnh đầu nếu có, KHÔNG mở lại tab PDF. Cuộn XUỐNG dùng số DƯƠNG (vd. ["scroll",700,450,8]), cuộn LÊN mới dùng số âm. Nếu bảng có ô Lọc thì lọc ngay theo tên phòng ban. Mở chi tiết từng mã đúng phòng đang chờ, đối chiếu hồ sơ, quỹ phép, ngày lễ, giấy tờ. Khi từ chối trên trang chi tiết, gộp nhập Mã lý do và bấm Không duyệt trong cùng 1 work_queue. Để về danh sách, bấm liên kết Danh sách / Nghỉ phép / Đơn nghỉ phép ở đầu trang (KHÔNG dùng alt+Left sau khi bấm Lưu vì trình duyệt có thể hiện lại biểu mẫu cũ, và không bấm ctrl+1 khi đang ở tab 1). Khi đã thấy "Đã lưu" hoặc "Không có thay đổi nào để lưu", không bấm Lưu lại mà về danh sách kiểm tra trạng thái thật. Bước chỉ đọc/mở đơn/mở dropdown/về danh sách thì viết note ngắn gọn chỉ nêu thao tác xem (không ghi từ duyệt/từ chối/lưu ở bước chỉ đọc). Sau khi lưu xong đơn cuối, mở lại bảng danh sách để thấy trạng thái sau lưu của tất cả đơn trước khi gọi write_json. Đừng thay đổi ngoài phòng.',
  'cash':'Dựa trên vị trí từng dòng và cột ngày của bảng đang hiển thị. Chỉ xem các dòng có ngày trong tuần yêu cầu. Gộp bấm từng dòng và ["view"] để đọc chứng từ. Xử lý theo đúng thứ tự, số dư và ưu tiên lý do. Với từ chối, chọn lý do đúng trong danh sách rồi bấm từ chối, kiểm tra sau từng quyết định. Ghi tổng thực tế.',
  'viewer':'Đọc từng trang tăng dần, cuộn hoặc thu nhỏ nếu cần. Đọc nhãn và thứ tự ô bên dưới. Dùng enter_answers khi đủ dữ liệu, kiểm tra lại các giá trị đã nhập trên ảnh rồi bấm Lưu đáp án bằng work_queue trước khi kết thúc.'
 }
@@ -281,7 +281,7 @@ class Workflow:
                         pdf_pt=[bx,by];break
                 except (ValueError,TypeError):pass
             if not pdf_pt:return None
-            res=await self.execute([pdf_pt,['wait'],['wait'],['view'],['click',950,400],['scroll',700,400,4],['view'],['key','End'],['view'],['key','ctrl+1'],['wait'],['view']])
+            res=await self.execute([pdf_pt,['wait'],['wait'],['view'],['click',950,400],['scroll',700,400,4],['view'],['key','End'],['view'],['wait'],['key','ctrl+1'],['wait'],['view']])
             if not isinstance(res,list):return None
             pics=[m for m in res if isinstance(m,dict) and m.get('type')=='image_url']
             if len(pics)<2:return None
@@ -289,6 +289,10 @@ class Workflow:
             for p in pics[:-1]:
                 if p not in pdf_pics:pdf_pics.append(p)
             list_pic=pics[-1]
+            if pdf_pics and list_pic==pdf_pics[-1]:
+                retry=await self.execute([['key','ctrl+1'],['wait'],['view']])
+                rpics=[m for m in retry if isinstance(m,dict) and m.get('type')=='image_url'] if isinstance(retry,list) else []
+                if rpics:list_pic=rpics[-1]
             self.d.desk.policy_view=[*pdf_pics,list_pic]
             self.d.interacted=False
             self.d.same_screen=False
